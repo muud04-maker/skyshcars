@@ -19,6 +19,7 @@ const NAV_GROUPS: NavGroup[] = [
     id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, links: [
       { href: '/admin', label: 'Control Center', icon: LayoutDashboard },
       { href: '/admin/analytics', label: 'Business Analytics', icon: Activity },
+      { href: '/admin/visitors', label: 'Website Visitors', icon: Globe2 },
       { href: '/admin/launch', label: 'Launch Readiness', icon: Rocket },
     ],
   },

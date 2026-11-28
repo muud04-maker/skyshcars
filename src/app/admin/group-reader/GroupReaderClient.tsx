@@ -163,6 +163,7 @@ export default function GroupReaderClient() {
       <h2>Runner installation</h2>
       <p>The reader runs outside the Hostinger Node.js website because WhatsApp Web requires a persistent Chromium session.</p>
       <p>Use <code>tools/whatsapp-group-bridge/vps/install-ubuntu.sh</code>, then enable either the persistent service or the provided hourly 10-minute timer. Never run two readers on the same WhatsApp account.</p>
+      <p>For an always-on Windows PC, run <code>INSTALL_STARTUP_TASK.ps1</code> once from <code>tools/whatsapp-group-bridge</code> after the initial QR login. Use only one runner host so two sessions never compete.</p>
     </div>
   </>;
 }

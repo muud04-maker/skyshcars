@@ -24,6 +24,8 @@ const REQUIRED: { table: string; columns: string[]; ensure: () => Promise<any> }
   { table: 'conversation_state', columns: ['conversation_id', 'current_vehicle_id', 'pending_ai_reply_at', 'answered_through_id'], ensure: async () => (await import('./conversation-state')).ensureConversationState() },
   { table: 'ai_knowledge', columns: ['title', 'content', 'active', 'source', 'scope', 'version', 'status', 'priority', 'created_by', 'updated_by', 'approved_by', 'approved_at'], ensure: async () => (await import('./knowledge')).ensureAiKnowledgeSchema() },
   { table: 'ai_instruction_history', columns: ['instruction_id', 'version', 'action', 'snapshot', 'actor', 'created_at'], ensure: async () => (await import('./knowledge')).ensureAiKnowledgeSchema() },
+  { table: 'website_visitor_sessions', columns: ['visitor_hash', 'session_hash', 'country_code', 'intent', 'page_views', 'last_seen'], ensure: async () => (await import('./visitor-analytics')).ensureVisitorAnalyticsSchema() },
+  { table: 'website_visitor_events', columns: ['visitor_session_id', 'path', 'intent', 'created_at'], ensure: async () => (await import('./visitor-analytics')).ensureVisitorAnalyticsSchema() },
 ];
 
 /** Run every schema promise and verify the real columns. Never throws: returns a per-table verdict. */

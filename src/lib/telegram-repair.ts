@@ -412,9 +412,9 @@ export async function repairTelegramSourceAssociations() {
   });
   const motoDraft: SupplierVehicleDraft = {
     category: 'motorcycle', brand: 'Triumph', manufacturer: 'Triumph', model: 'Bobber',
-    trim_name: 'Bobber 1200', model_year: 2020, manufacturing_date: null, mileage_value: null,
+    trim_name: 'Bobber 1200', stock_no: null, model_year: 2020, manufacturing_date: null, mileage_value: null,
     mileage_unit: null, mileage_km: null, engine: '1200cc', transmission: null, fuel_type: null,
-    drive_type: null, steering: null, color: null, condition: null,
+    drive_type: null, steering: null, color: null, body_type: null, condition: null, location: null,
     price_value: 10125, price_currency: 'USD', price_usd: 10125, original_description: '',
     specs: { source: 'owner_confirmed_telegram_repair', engine_capacity: '1200cc' },
     missing_fields: ['mileage', 'transmission', 'fuel', 'color', 'condition'],

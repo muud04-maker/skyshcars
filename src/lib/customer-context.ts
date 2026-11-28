@@ -12,7 +12,7 @@
   Player queries are parameterised; counts come from indexed aggregates (no lifetime loads per reply).
 */
 import { db, one, rows } from './db';
-import { factsForCustomer, preferencesFromFacts } from './customer-facts';
+import { ensureCustomerFactsSchema, factsForCustomer, preferencesFromFacts } from './customer-facts';
 import { notesForCustomer } from './staff-notes';
 
 export type CustomerFilters = {
@@ -35,6 +35,7 @@ const num = (v: any) => (v == null ? null : Number(v));
 /** Searchable customer list with the live aggregates the admin page shows. */
 export async function customerList(f: CustomerFilters = {}) {
   await ensureCustomerContextSchema();
+  await ensureCustomerFactsSchema();
   const w: string[] = ['1=1'], a: any[] = [];
   const q = String(f.q || '').trim();
   if (q) {
@@ -45,8 +46,10 @@ export async function customerList(f: CustomerFilters = {}) {
                  WHERE c4.customer_id=cu.id AND (v2.stock_no LIKE ? OR v2.brand LIKE ? OR v2.model LIKE ?))
       OR EXISTS (SELECT 1 FROM chat_referrals r JOIN conversations c5 ON c5.id=r.conversation_id
                  LEFT JOIN vehicles v3 ON v3.id=r.matched_vehicle_id
-                 WHERE c5.customer_id=cu.id AND (r.headline LIKE ? OR r.body LIKE ? OR v3.stock_no LIKE ?)))`);
-    a.push(like, like, like, like, like, like, like, like, like, like);
+                 WHERE c5.customer_id=cu.id AND (r.headline LIKE ? OR r.body LIKE ? OR v3.stock_no LIKE ?))
+      OR EXISTS (SELECT 1 FROM customer_facts f2 WHERE f2.customer_id=cu.id AND f2.active=1
+                 AND (f2.fact_key LIKE ? OR f2.fact_value LIKE ?)))`);
+    a.push(like, like, like, like, like, like, like, like, like, like, like, like);
   }
   const channel = String(f.channel || '').trim();
   if (['whatsapp', 'facebook', 'website'].includes(channel)) {
@@ -81,6 +84,13 @@ export async function customerList(f: CustomerFilters = {}) {
       g.conversation_count,g.channels,g.message_count,g.ai_count,g.staff_count,g.inbound_count,g.last_contact,g.last_message,
       lc.id last_conversation_id, lc.mode last_mode, lc.channel last_channel,
       s.current_vehicle_id, v.stock_no,v.brand,v.model,v.model_year,v.category,v.price_usd,
+      (SELECT f.fact_value FROM customer_facts f WHERE f.customer_id=cu.id AND f.fact_key='preferred_category' AND f.active=1 LIMIT 1) want_category,
+      (SELECT f.fact_value FROM customer_facts f WHERE f.customer_id=cu.id AND f.fact_key='preferred_brand' AND f.active=1 LIMIT 1) want_brand,
+      (SELECT f.fact_value FROM customer_facts f WHERE f.customer_id=cu.id AND f.fact_key='preferred_model' AND f.active=1 LIMIT 1) want_model,
+      (SELECT f.fact_value FROM customer_facts f WHERE f.customer_id=cu.id AND f.fact_key='budget_max' AND f.active=1 LIMIT 1) want_budget_max,
+      (SELECT f.fact_value FROM customer_facts f WHERE f.customer_id=cu.id AND f.fact_key='destination_country' AND f.active=1 LIMIT 1) want_destination,
+      (SELECT f.fact_value FROM customer_facts f WHERE f.customer_id=cu.id AND f.fact_key='destination_port' AND f.active=1 LIMIT 1) want_port,
+      (SELECT f.fact_value FROM customer_facts f WHERE f.customer_id=cu.id AND f.fact_key='purchase_intent' AND f.active=1 LIMIT 1) want_intent,
       (SELECT COALESCE(MAX(m4.id),0) FROM messages m4 WHERE m4.conversation_id=lc.id AND m4.sender='customer' AND m4.direction='inbound') last_in,
       (SELECT COALESCE(MAX(m5.id),0) FROM messages m5 WHERE m5.conversation_id=lc.id AND m5.sender IN ('ai','human') AND m5.direction='outbound') last_out
     FROM customers cu
@@ -127,6 +137,15 @@ export async function customerList(f: CustomerFilters = {}) {
       current_vehicle: r.current_vehicle_id
         ? { id: Number(r.current_vehicle_id), stock_no: r.stock_no, brand: r.brand, model: r.model, model_year: num(r.model_year), category: r.category, price_usd: num(r.price_usd) }
         : null,
+      want_summary: [
+        r.want_category ? `Looking for ${r.want_category}` : '',
+        r.want_brand ? r.want_brand : '',
+        r.want_model ? r.want_model : '',
+        r.want_budget_max ? `budget up to $${Number(r.want_budget_max).toLocaleString('en-US')}` : '',
+        r.want_destination ? `ship to ${r.want_destination}` : '',
+        r.want_port ? `through ${r.want_port}` : '',
+        r.want_intent ? `buying stage: ${r.want_intent}` : '',
+      ].filter(Boolean).join(' · '),
     })),
   };
 }

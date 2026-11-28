@@ -48,7 +48,7 @@ test('advertisement campaigns are durable and resolve only active ad references'
   assert.match(referral, /activeAdVehicleForSource/);
   assert.match(referral, /method: 'campaign'/);
   assert.match(api, /save_ad/);
-  assert.match(ui, /Today&apos;s Advertisements/);
+  assert.match(ui, /Ads linked to the AI/);
   assert.match(ui, /Price|price/);
 });
 

@@ -14,6 +14,7 @@ const STATUSES: [string, string][] = [['available', 'Available'], ['reserved', '
 const EMPTY = {
   category: 'car', stock_no: '', brand: '', manufacturer: '', model: '', model_year: '', trim_name: '', manufacturing_date: '',
   mileage_km: '', engine: '', fuel_type: '', transmission: '', steering: 'LHD', color: '', drivetrain: '', body_type: '',
+  condition: '',
   price_usd: '', supplier_price_usd: '', supplier_currency: '', source_description: '', extraction_method: '', extraction_quality: '',
   location: 'China', status: 'available', description: '',
   ai_enabled: true, image_url: '',
@@ -21,9 +22,10 @@ const EMPTY = {
 type Photo = { file?: File; url: string; id?: number };
 type SupplierDraft = {
   category: string | null; brand: string | null; manufacturer: string | null; model: string | null;
-  trim_name: string | null; model_year: number | null; manufacturing_date: string | null;
+  trim_name: string | null; stock_no: string | null; model_year: number | null; manufacturing_date: string | null;
   mileage_km: number | null; engine: string | null; transmission: string | null; fuel_type: string | null;
-  drive_type: string | null; steering: string | null; color: string | null; condition: string | null;
+  drive_type: string | null; steering: string | null; color: string | null; body_type: string | null;
+  condition: string | null; location: string | null;
   price_value: number | null; price_currency: string | null; price_usd: number | null;
   original_description: string; missing_fields?: string[]; extraction_quality?: string; extraction_method?: string;
 };
@@ -86,6 +88,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
       manufacturer: draft.manufacturer || draft.brand || '',
       model: draft.model || '',
       trim_name: draft.trim_name || '',
+      stock_no: draft.stock_no || current.stock_no || '',
       model_year: draft.model_year ?? '',
       manufacturing_date: draft.manufacturing_date || '',
       mileage_km: draft.mileage_km ?? '',
@@ -95,9 +98,13 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
       drivetrain: draft.drive_type || '',
       steering: draft.steering && ['LHD','RHD'].includes(draft.steering) ? draft.steering : 'unknown',
       color: draft.color || '',
-      price_usd: '',
+      body_type: draft.body_type || '',
+      condition: draft.condition || '',
+      price_usd: current.price_usd || '',
       supplier_price_usd: draft.price_value ?? '',
       supplier_currency: draft.price_currency || '',
+      location: draft.location || current.location || 'China',
+      description: draft.original_description || current.description || '',
       source_description: sourceText || draft.original_description || current.source_description,
       extraction_method: draft.extraction_method || 'deterministic',
       extraction_quality: draft.extraction_quality || 'partial',
@@ -148,7 +155,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
     if (!validate()) { setMsg('Please fix the highlighted fields.'); return; }
     const desiredStatus = intent === 'draft' ? 'pending_verification' : intent === 'publish' ? 'available' : String(f.status || 'pending_verification');
     const hasPhotos = photos.length > 0 || !!String(f.image_url || '').trim();
-    if (intent === 'publish') {
+    if (desiredStatus === 'available') {
       if (!String(f.model_year || '').trim()) { setErrors((e) => ({ ...e, model_year: 'Year is required before publishing.' })); setMsg('Year is required before publishing.'); return; }
       if (!(Number(f.price_usd) > 0)) { setErrors((e) => ({ ...e, price_usd: 'Approved selling price is required before publishing.' })); setMsg('Approved selling price is required before publishing.'); return; }
       if (!hasPhotos) { setErrors((e) => ({ ...e, photos: 'At least one original vehicle photo is required before publishing.' })); setMsg('Add at least one original vehicle photo before publishing.'); return; }
@@ -165,6 +172,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
         supplier_price_usd: f.supplier_price_usd === '' ? null : Number(f.supplier_price_usd),
         source_description: sourceText || f.source_description || null };
       if (f.body_type) body.description = [f.description, `Body type: ${f.body_type}`].filter(Boolean).join('\n');
+      if (f.condition) body.description = [body.description, `Condition: ${f.condition}`].filter(Boolean).join('\n');
       const r = await fetch('/api/admin/vehicles', {
         method: mode === 'create' ? 'POST' : 'PATCH',
         headers: { 'content-type': 'application/json' },
@@ -242,8 +250,8 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
     <section className="aiAutofillSection">
       <div>
         <span className="eyebrow">AI AUTOFILL</span>
-        <h2>Paste supplier vehicle description</h2>
-        <p className="muted">Supports multiline English, Chinese, Arabic, Somali and mixed-language descriptions. The original text is preserved separately from the extracted fields.</p>
+        <h2>Paste vehicle information or an advertisement</h2>
+        <p className="muted">Paste the vehicle details once, then review the filled fields and add the exact photos. Supports multiline English, Chinese, Arabic, Somali and mixed-language descriptions.</p>
       </div>
       <textarea
         className="sourceDescriptionInput"
@@ -267,6 +275,12 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
         <b>{f.brand || 'Unknown make'} {f.model || 'Unknown model'} {f.model_year || ''}</b>
         <span>{f.extraction_quality === 'complete' ? 'Core fields complete' : 'Review required'}</span>
         {drafts[selectedDraftIndex]?.missing_fields?.length ? <p><b>Missing from source:</b> {drafts[selectedDraftIndex].missing_fields.join(', ')}</p> : <p className="success">All core source fields were recognized.</p>}
+        {Number(drafts[selectedDraftIndex]?.price_value) > 0 ? <div className="chInline" style={{ marginTop: 8 }}>
+          <span><b>Extracted price:</b> {drafts[selectedDraftIndex].price_currency || 'currency not stated'} {Number(drafts[selectedDraftIndex].price_value).toLocaleString()}</span>
+          {String(drafts[selectedDraftIndex].price_currency || '').toUpperCase() === 'USD'
+            ? <button type="button" className="miniBtn" onClick={() => set('price_usd', drafts[selectedDraftIndex].price_value)}>Use this advertised USD price as final price</button>
+            : <small className="muted">Enter the final USD selling price manually; the source currency is not converted automatically.</small>}
+        </div> : null}
         <small>Extraction quality is deterministic field coverage, not a fabricated probability.</small>
       </div> : null}
     </section>
@@ -292,6 +306,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
       <label>Steering<select value={f.steering} onChange={(e) => set('steering', e.target.value)}><option>LHD</option><option>RHD</option><option value="unknown">unknown</option></select></label>
       <label>Color<input value={f.color} onChange={(e) => set('color', e.target.value)} /></label>
       <label>Body type<input value={f.body_type} onChange={(e) => set('body_type', e.target.value)} placeholder="SUV / sedan / pickup" /></label>
+      <label>Condition<input value={f.condition || ''} onChange={(e) => set('condition', e.target.value)} placeholder="Used / new / mileage condition" /></label>
       <label>Drivetrain<input value={f.drivetrain} onChange={(e) => set('drivetrain', e.target.value)} placeholder="2WD / 4WD" /></label>
     </div>
 
@@ -300,6 +315,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
       <label>Final Vehicle Price (USD)<input type="number" min="0" value={f.price_usd} onChange={(e) => set('price_usd', e.target.value)} />{errors.price_usd ? <small className="error">{errors.price_usd}</small> : null}</label>
       <label>Location<input value={f.location} onChange={(e) => set('location', e.target.value)} /></label>
     </div>
+    {Number(f.supplier_price_usd) > 0 ? <p className="muted"><b>Private source price from the pasted information:</b> {f.supplier_currency || 'currency not stated'} {Number(f.supplier_price_usd).toLocaleString()}. It is not published as the customer price unless you explicitly use it above.</p> : null}
     <p className="muted">This is the one customer-facing vehicle price. Any supplier source value filled by AI extraction stays private. Shipping is separate.</p>
 
     <h2>Exact vehicle photos</h2>

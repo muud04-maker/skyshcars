@@ -27,6 +27,7 @@
     "src/lib/image-fingerprints.ts",
     "src/lib/telegram-rules.ts",
     "src/lib/telegram-association.ts",
-    "src/lib/vehicle-extraction.ts"
+    "src/lib/vehicle-extraction.ts",
+    "src/lib/visitor-analytics.ts"
   ]
 }

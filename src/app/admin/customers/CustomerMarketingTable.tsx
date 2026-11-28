@@ -1,1 +1,40 @@
-'use client';import {useState} from 'react';export default function CustomerMarketingTable({initial}:{initial:any[]}){const [rows,setRows]=useState(initial);async function toggle(x:any){const next=!x.marketing_opt_in;const r=await fetch('/api/admin/customers/marketing',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:x.id,marketing_opt_in:next})});if(r.ok)setRows(rows.map(y=>y.id===x.id?{...y,marketing_opt_in:next}:y))}return <div className="tableWrap"><table className="table"><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Account</th><th>Phone</th><th>Country</th><th>Language</th><th>WhatsApp updates</th><th>Created</th></tr></thead><tbody>{rows.map(v=><tr key={v.id}><td>{v.id}</td><td>{v.full_name||'—'}</td><td>{v.email||'—'}</td><td>{v.signup_method?[Number(v.has_password)?'Email':null,Number(v.has_google)?'Google':null].filter(Boolean).join(' + ')+(v.last_login_at?` · last login ${new Date(v.last_login_at).toLocaleDateString()}`:''):'—'}</td><td>{v.phone||'—'}</td><td>{v.country||'—'}</td><td>{v.preferred_language||'—'}</td><td><button className="btn" onClick={()=>toggle(v)}>{v.marketing_opt_in?'OPTED IN':'NO OPT-IN'}</button></td><td>{new Date(v.created_at).toLocaleString()}</td></tr>)}</tbody></table></div>}
+'use client';
+
+import { useState } from 'react';
+
+export default function CustomerMarketingTable({ initial }: { initial: any[] }) {
+  const [rows, setRows] = useState(initial);
+
+  async function toggle(row: any) {
+    const next = !row.marketing_opt_in;
+    const response = await fetch('/api/admin/customers/marketing', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: row.id, marketing_opt_in: next }),
+    });
+    if (response.ok) {
+      setRows(rows.map((item) => item.id === row.id ? { ...item, marketing_opt_in: next } : item));
+    }
+  }
+
+  return <div className="tableWrap">
+    <table className="table">
+      <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Account</th><th>Phone</th><th>Country</th><th>What they want</th><th>Language</th><th>WhatsApp updates</th><th>Created</th></tr></thead>
+      <tbody>{rows.map((row) => <tr key={row.id}>
+        <td>{row.id}</td>
+        <td>{row.full_name || '-'}</td>
+        <td>{row.email || '-'}</td>
+        <td>{row.signup_method
+          ? [Number(row.has_password) ? 'Email' : null, Number(row.has_google) ? 'Google' : null].filter(Boolean).join(' + ')
+            + (row.last_login_at ? ` · last login ${new Date(row.last_login_at).toLocaleDateString()}` : '')
+          : '-'}</td>
+        <td>{row.phone || '-'}</td>
+        <td>{row.country || '-'}</td>
+        <td style={{ maxWidth: 420 }}>{row.wants || 'Not identified yet'}</td>
+        <td>{row.preferred_language || '-'}</td>
+        <td><button type="button" className="btn" onClick={() => void toggle(row)}>{row.marketing_opt_in ? 'OPTED IN' : 'NO OPT-IN'}</button></td>
+        <td>{new Date(row.created_at).toLocaleString()}</td>
+      </tr>)}</tbody>
+    </table>
+  </div>;
+}

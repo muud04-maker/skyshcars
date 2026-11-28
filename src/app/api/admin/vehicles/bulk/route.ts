@@ -36,6 +36,27 @@ export async function POST(req: Request) {
       ids = (found[0] as any[]).map((r) => Number(r.id));
     }
     if (!ids.length) { await conn.rollback(); return NextResponse.json({ ok: true, updated: 0, skipped: 0, failed: 0, note: 'Nothing matched that selection.' }); }
+    let blocked = 0;
+    if (action === 'available') {
+      // Publishing is a server rule, not only a browser check: year, USD price and one approved photo.
+      const [ready]: any = await conn.query(`SELECT v.id FROM vehicles v
+        WHERE v.id IN (${ids.map(() => '?').join(',')})
+          AND TRIM(COALESCE(v.brand,''))<>'' AND TRIM(COALESCE(v.model,''))<>''
+          AND v.model_year IS NOT NULL AND v.price_usd>0
+          AND EXISTS (SELECT 1 FROM vehicle_media m WHERE m.vehicle_id=v.id
+            AND m.media_type='image' AND m.review_status='approved')`, ids);
+      const readyIds = (ready as any[]).map((row) => Number(row.id));
+      blocked = ids.length - readyIds.length;
+      ids = readyIds;
+      if (!ids.length) {
+        await conn.rollback();
+        return NextResponse.json({
+          ok: false,
+          error: `None of the ${blocked} selected vehicle(s) is ready to publish. Each needs brand, model, year, a final USD price and an approved photo.`,
+          updated: 0, skipped: 0, failed: blocked, selected: blocked,
+        }, { status: 400 });
+      }
+    }
 
     // No-op rows are "skipped" (already in the target status) so the counts are honest.
     const [res]: any = await conn.query(`UPDATE vehicles SET status=?, updated_at=NOW() WHERE id IN (${ids.map(() => '?').join(',')}) AND status<>? AND (${action === 'sold' ? "status IN ('available','reserved','sold')" : '1=1'})`, [action, ...ids, action]);
@@ -45,7 +66,7 @@ export async function POST(req: Request) {
 
     const actor = session?.email || 'admin';
     try { await db().execute('INSERT INTO audit_logs(actor,action,entity_type,entity_id,details) VALUES(?,?,?,?,?)', [actor, 'vehicles.bulk_status', 'vehicles', String(ids.length), JSON.stringify({ action, updated, skipped, ids: ids.slice(0, 200) }).slice(0, 8000)]); } catch { /* audit must not fail the update */ }
-    return NextResponse.json({ ok: true, action, updated, skipped, failed: 0, selected: ids.length, note: action === 'sold' ? 'Sold vehicles are excluded from all available/AI/public stock queries.' : 'Vehicles marked available again.' });
+    return NextResponse.json({ ok: true, action, updated, skipped, failed: blocked, selected: ids.length + blocked, note: action === 'sold' ? 'Sold vehicles are excluded from all available/AI/public stock queries.' : `Vehicles marked available again.${blocked ? ` ${blocked} skipped because year, price or an approved photo is missing.` : ''}` });
   } catch (e: any) {
     await conn.rollback().catch(() => {});
     console.error('BULK_VEHICLE_STATUS', e?.code || e?.message);

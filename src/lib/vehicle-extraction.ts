@@ -24,6 +24,7 @@ export type SupplierVehicleDraft = {
   manufacturer: string | null;
   model: string | null;
   trim_name: string | null;
+  stock_no: string | null;
   model_year: number | null;
   manufacturing_date: string | null;
   mileage_value: number | null;
@@ -35,7 +36,9 @@ export type SupplierVehicleDraft = {
   drive_type: string | null;
   steering: string | null;
   color: string | null;
+  body_type: string | null;
   condition: string | null;
+  location: string | null;
   price_value: number | null;
   price_currency: string | null;
   price_usd: number | null;
@@ -77,8 +80,15 @@ function deterministicDraft(text: string): SupplierVehicleDraft {
   const transmission = /\b(automatic|manual|dsg|cvt|dct)\b/i.exec(value)?.[1] || null;
   const fuel = /\b(petrol|gasoline|diesel|hybrid|electric|phev)\b/i.exec(value)?.[1] || null;
   const drive = /\b(2wd|4wd|awd|fwd|rwd|4x4)\b/i.exec(value)?.[1] || null;
+  const steering = /\b(lhd|rhd|left hand drive|right hand drive)\b/i.exec(value)?.[1] || null;
+  const mileageMatch = /(?:mileage|odometer|kilometres?|kilometers?)\s*[:=-]?\s*([\d,]+(?:\.\d+)?)\s*(km|kilometres?|kilometers?|mi|miles?)?/i.exec(value)
+    || /([\d,]+(?:\.\d+)?)\s*(km|kilometres?|kilometers?|mi|miles?)\b/i.exec(value);
+  const mileageKm = mileageMatch ? normalizeMileageKm(mileageMatch[1], mileageMatch[2] || 'km') : null;
   const color = /\b(?:color|colour)\s*[:=-]\s*([A-Za-z\u0600-\u06ff -]{2,30})/i.exec(value)?.[1] || null;
   const condition = /\b(?:condition|cond\.? )\s*[:=-]\s*([A-Za-z\u0600-\u06ff -]{2,40})/i.exec(value)?.[1] || null;
+  const bodyType = /\b(suv|sedan|saloon|hatchback|coupe|coupé|cabriolet|convertible|pick-?up|double cab|single cab|van|bus|truck|wagon)\b/i.exec(value)?.[1] || null;
+  const stockNo = /(?:stock(?:\s*(?:no\.?|number|#))?|inventory(?:\s*no\.?)?|sku|ref(?:erence)?)\s*[:#-]?\s*([A-Za-z0-9._-]{2,60})/i.exec(value)?.[1] || null;
+  const location = /\b(?:location|located in|vehicle location)\s*[:=-]\s*([A-Za-z\u0600-\u06ff -]{2,100})/i.exec(value)?.[1] || null;
   let trim: string | null = null;
   if (brand && model && modelYear) {
     const escapedModel = model.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -88,12 +98,19 @@ function deterministicDraft(text: string): SupplierVehicleDraft {
     trim = clean(between.replace(/\b(petrol|gasoline|diesel|hybrid|electric)\b.*$/i, '').trim(), 160);
   }
   const draft: SupplierVehicleDraft = {
-    category, brand, manufacturer: brand, model, trim_name: trim, model_year: modelYear,
+    category, brand, manufacturer: brand, model, trim_name: trim, stock_no: clean(stockNo, 60), model_year: modelYear,
     manufacturing_date: modelYear ? String(modelYear) : null,
-    mileage_value: null, mileage_unit: null, mileage_km: null,
+    mileage_value: mileageMatch ? Number(String(mileageMatch[1]).replace(/,/g, '')) : null,
+    mileage_unit: mileageMatch ? (/mi|mile/i.test(String(mileageMatch[2] || '')) ? 'mi' : 'km') : null,
+    mileage_km: mileageKm,
     engine: clean(engine, 120), transmission: clean(transmission?.toLowerCase(), 80),
     fuel_type: clean(fuel?.toLowerCase(), 80), drive_type: clean(drive?.toUpperCase(), 80),
-    steering: null, color: clean(color, 80), condition: clean(condition, 80),
+    steering: steering ? (/^r|right/i.test(steering) ? 'RHD' : 'LHD') : null,
+    color: clean(color, 80),
+    body_type: clean(bodyType?.toLowerCase()
+      .replace(/pick-?up|double cab|single cab/, 'pickup')
+      .replace(/saloon/, 'sedan'), 80),
+    condition: clean(condition, 80), location: clean(location, 100),
     price_value: price.value, price_currency: price.currency,
     price_usd: price.currency === 'USD' ? price.value : null,
     original_description: text.slice(0, MAX_TEXT), specs: {}, missing_fields: [],
@@ -133,6 +150,7 @@ function validateDraft(raw: any, sourceText: string, method: 'deepseek' | 'hybri
     manufacturer: clean(raw.manufacturer || raw.brand, 120),
     model: clean(raw.model, 160),
     trim_name: clean(raw.trim_name || raw.trim, 160),
+    stock_no: clean(raw.stock_no || raw.stock, 60),
     model_year: positiveInt(raw.model_year),
     manufacturing_date: clean(raw.manufacturing_date, 80),
     mileage_value: Number.isFinite(Number(raw.mileage_value)) ? Number(raw.mileage_value) : null,
@@ -144,7 +162,9 @@ function validateDraft(raw: any, sourceText: string, method: 'deepseek' | 'hybri
     drive_type: clean(raw.drive_type || raw.drivetrain, 80),
     steering: clean(raw.steering, 20),
     color: clean(raw.color, 80),
+    body_type: clean(raw.body_type || raw.body, 80),
     condition: clean(raw.condition, 80),
+    location: clean(raw.location, 100),
     price_value: price.value,
     price_currency: price.currency,
     price_usd: price.currency === 'USD' ? price.value : null,
@@ -177,10 +197,12 @@ Schema:
 {"vehicles":[{
   "category":"car|motorcycle|truck|van|bus|machinery|other|null",
   "brand":string|null,"manufacturer":string|null,"model":string|null,"trim_name":string|null,
+  "stock_no":string|null,
   "model_year":number|null,"manufacturing_date":string|null,
   "mileage_value":number|null,"mileage_unit":"km|mi|null","mileage_km":number|null,
   "engine":string|null,"transmission":string|null,"fuel_type":string|null,
-  "drive_type":string|null,"steering":"LHD|RHD|unknown|null","color":string|null,"condition":string|null,
+  "drive_type":string|null,"steering":"LHD|RHD|unknown|null","color":string|null,
+  "body_type":string|null,"condition":string|null,"location":string|null,
   "price_value":number|null,"price_currency":"USD|CNY|AED|KES|other code|null","price_usd":number|null,
   "specs":object
 }]}

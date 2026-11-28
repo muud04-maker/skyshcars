@@ -42,6 +42,7 @@ export async function POST(req:Request){
   if(!/^[A-Za-z0-9._-]{1,60}$/.test(stock))return Response.json({ok:false,code:'STOCK_INVALID',message:'Stock number may only contain letters, numbers, dot, dash and underscore (max 60).'},{status:400});
   if(!String(b.brand||'').trim())return Response.json({ok:false,code:'BRAND_REQUIRED',message:'Brand is required.'},{status:400});
   if(!String(b.model||'').trim())return Response.json({ok:false,code:'MODEL_REQUIRED',message:'Model is required.'},{status:400});
+  if(String(b.status||'')==='available')return Response.json({ok:false,code:'PUBLISH_VALIDATION',message:'Save the vehicle as pending first, upload its exact photos, then publish it.'},{status:400});
   const category=String(b.category||'car').trim();
   if(!['car','motorcycle','truck','van','bus','machinery','other'].includes(category))return Response.json({ok:false,code:'CATEGORY_INVALID',message:'Choose a valid category.'},{status:400});
   const defaults:any={category:'car',steering:'LHD',location:'China',status:'pending_verification'};const vals=allowed.map(k=>b[k]===undefined||b[k]===''?(defaults[k]??null):b[k]);let r:any;
@@ -62,7 +63,16 @@ export async function PATCH(req:Request){
   if(!(await isAdmin()))return Response.json({error:'unauthorized'},{status:401});await ensureVehicleSchema();
   try{
     const b=await req.json();const id=Number(b.id);if(!id)return Response.json({error:'id required'},{status:400});
-    const before:any=await one('SELECT status FROM vehicles WHERE id=? LIMIT 1',[id]);if(!before)return Response.json({error:'Vehicle not found'},{status:404});
+    const before:any=await one('SELECT status,brand,model,model_year,price_usd FROM vehicles WHERE id=? LIMIT 1',[id]);if(!before)return Response.json({error:'Vehicle not found'},{status:404});
+    if(String(b.status||'')==='available'){
+      const year=b.model_year!==undefined?b.model_year:before.model_year;
+      const price=b.price_usd!==undefined?b.price_usd:before.price_usd;
+      const brand=b.brand!==undefined?b.brand:before.brand;
+      const model=b.model!==undefined?b.model:before.model;
+      const image:any=await one<any>("SELECT COUNT(*) n FROM vehicle_media WHERE vehicle_id=? AND media_type='image' AND review_status='approved'",[id]);
+      const missing=[!String(brand||'').trim()?'brand':'',!String(model||'').trim()?'model':'',!Number(year)?'year':'',!(Number(price)>0)?'final USD price':'',Number(image?.n||0)<1?'at least one approved vehicle photo':''].filter(Boolean);
+      if(missing.length)return Response.json({ok:false,code:'PUBLISH_VALIDATION',message:`Cannot publish yet: add ${missing.join(', ')}.`},{status:400});
+    }
     if(Object.prototype.hasOwnProperty.call(b,'ai_enabled'))await setAiEnabled(id,b.ai_enabled);
     const keys=allowed.filter(k=>Object.prototype.hasOwnProperty.call(b,k));
     if(keys.length){const vals=keys.map(k=>b[k]===undefined||b[k]===''?null:b[k]);await db().execute(`UPDATE vehicles SET ${keys.map(k=>`${k}=?`).join(',')}${b.status==='available'?',published_at=COALESCE(published_at,NOW())':''} WHERE id=?`,[...vals,id])}

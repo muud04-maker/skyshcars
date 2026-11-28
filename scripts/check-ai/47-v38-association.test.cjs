@@ -184,7 +184,7 @@ test('V38 sanitized production diagnostic extracts source metadata without retur
 test('Add Vehicle exposes AI Autofill, one final price, drafts and publish validation', () => {
   const ui = read('src/app/admin/vehicles/_components/VehicleForm.tsx');
   const route = read('src/app/api/admin/vehicles/extract/route.ts');
-  assert.match(ui, /Paste supplier vehicle description/);
+  assert.match(ui, /Paste vehicle information or an advertisement/);
   assert.match(ui, /AI Extract \/ Autofill/);
   assert.match(ui, /Final Vehicle Price \(USD\)/);
   assert.match(ui, /Save Draft/);

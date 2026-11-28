@@ -40,6 +40,48 @@ CREATE TABLE IF NOT EXISTS vehicles (
  INDEX(category), INDEX(brand), INDEX(model_year), INDEX(status), INDEX(price_usd)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Privacy-conscious first-party website visitor analytics.
+-- Raw IP addresses are never stored. The app hashes the browser-supplied anonymous ids.
+CREATE TABLE IF NOT EXISTS website_visitor_sessions (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ visitor_hash CHAR(64) NOT NULL,
+ session_hash CHAR(64) NOT NULL,
+ country_code CHAR(2) NULL,
+ country_name VARCHAR(120) NULL,
+ country_source VARCHAR(30) NULL,
+ region VARCHAR(120) NULL,
+ city VARCHAR(120) NULL,
+ browser VARCHAR(60) NULL,
+ device_type VARCHAR(30) NULL,
+ operating_system VARCHAR(60) NULL,
+ browser_locale VARCHAR(40) NULL,
+ timezone VARCHAR(80) NULL,
+ referrer_host VARCHAR(191) NULL,
+ landing_path VARCHAR(512) NOT NULL,
+ last_path VARCHAR(512) NOT NULL,
+ intent VARCHAR(40) NOT NULL DEFAULT 'browsing',
+ intent_detail VARCHAR(500) NULL,
+ page_views INT UNSIGNED NOT NULL DEFAULT 1,
+ first_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_visitor_session(session_hash),
+ INDEX idx_visitor_hash(visitor_hash),
+ INDEX idx_visitor_last_seen(last_seen),
+ INDEX idx_visitor_country(country_code,last_seen),
+ INDEX idx_visitor_intent(intent,last_seen)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS website_visitor_events (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ visitor_session_id BIGINT UNSIGNED NOT NULL,
+ path VARCHAR(512) NOT NULL,
+ intent VARCHAR(40) NOT NULL,
+ intent_detail VARCHAR(500) NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_visitor_event_session(visitor_session_id,created_at),
+ INDEX idx_visitor_event_time(created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 CREATE TABLE IF NOT EXISTS vehicle_media (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
  vehicle_id BIGINT UNSIGNED NOT NULL, media_type ENUM('image','video','document') DEFAULT 'image',

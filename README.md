@@ -2,7 +2,7 @@
 
 This is the consolidated package to deploy if V31 was not used.
 
-Included: marketplace UI, real/representative photo handling rules, 248-vehicle inventory tooling, customer login/signup and social OAuth support, quote selectors and shipping references, admin vehicle updates, shipments, WhatsApp AI, Group Reader, supplier import, Facebook social publishing, automation, campaigns, readiness dashboard, motorcycles workflow, and private Lab routes.
+Included: marketplace UI, real/representative photo handling rules, 248-vehicle inventory tooling, customer login/signup and social OAuth support, quote selectors and shipping references, admin vehicle updates, one-paste vehicle AI autofill, anonymous website visitor analytics with country/intent, customer country and buying-intent lists, shipments, WhatsApp AI, Group Reader, supplier import, Facebook social publishing, automation, campaigns, readiness dashboard, motorcycles workflow, and private Lab routes.
 
 Start with `V31_1_FINAL_READ_FIRST.txt`.
 

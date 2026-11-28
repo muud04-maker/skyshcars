@@ -214,7 +214,7 @@ export default function CustomerHistoryClient() {
         <input value={filters.q} onChange={(e) => setFilters({ ...filters, q: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') { setPage(1); void loadList(1); } }} placeholder="e.g. CBR1000 or 2557..." />
       </label>
       <label>Channel<select value={filters.channel} onChange={(e) => setFilters({ ...filters, channel: e.target.value })}>
-        <option value="">All</option><option value="whatsapp">WhatsApp</option><option value="facebook">Messenger</option>
+        <option value="">All</option><option value="whatsapp">WhatsApp</option><option value="facebook">Messenger</option><option value="website">Website</option>
       </select></label>
       <label>Vehicle type<select value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })}>
         <option value="">All</option><option value="car">Cars</option><option value="motorcycle">Motorcycles</option>
@@ -235,12 +235,14 @@ export default function CustomerHistoryClient() {
       {list.length ? list.map((c) => (
         <button type="button" className="chRow" key={c.id} onClick={() => open(c)}>
           <b>{c.full_name || c.phone || c.whatsapp_id || c.facebook_psid || `Customer #${c.id}`}</b>
-          <small>{c.channels.map((x: string) => CHANNEL_LABEL[x] || x).join(' + ') || 'no channel'} | last contact {when(c.last_contact)} | {c.message_count} messages</small>
+          <small>{c.channels.map((x: string) => CHANNEL_LABEL[x] || x).join(' + ') || 'no channel'} | country {c.country || 'unknown'} | last contact {when(c.last_contact)} | {c.message_count} messages</small>
+          <small><b style={{ color: '#2d4f66' }}>Wants:</b> {c.want_summary || (c.current_vehicle ? `${title(c.current_vehicle)} (${c.current_vehicle.stock_no})` : 'Not identified yet')}</small>
           <small>{c.last_message ? String(c.last_message).slice(0, 120) : 'No messages yet'}</small>
           <span className="chCodes">
             {Number(c.needs_reply) ? <em className="warn">NEEDS REPLY</em> : <em className="ok">ANSWERED</em>}
             <em>{String(c.last_mode || 'ai').toUpperCase()}</em>
             {c.current_vehicle ? <em>{c.current_vehicle.stock_no} {title(c.current_vehicle)}</em> : null}
+            {c.country ? <em>{c.country}</em> : null}
             {c.preferred_language ? <em>{c.preferred_language}</em> : null}
             {c.assigned_staff ? <em>{c.assigned_staff}</em> : null}
           </span>

@@ -47,11 +47,11 @@ export default function CampaignsClient(){
 
   return <div style={{display:'grid',gap:18}}>
     <section className="card">
-      <div className="sectionHead"><div><h2>Today&apos;s Advertisements</h2><p className="muted">Give the AI a verified ad reference for a specific available vehicle. An active campaign never overrides an explicit customer choice.</p></div><span className="badge">{ads.filter(a=>a.status==='active').length} active</span></div>
+      <div className="sectionHead"><div><h2>Ads linked to the AI</h2><p className="muted">When someone opens a new WhatsApp or Messenger chat from an advertisement, the AI needs the exact vehicle behind that ad. Enter the Meta ad/post ID or Click-to-WhatsApp reference from the ad; the ad headline can also resolve it when it clearly names one stock unit.</p></div><span className="badge">{ads.filter(a=>a.status==='active').length} active</span></div>
       <div className="formGrid">
         <label>Search inventory<input value={q} onChange={e=>setQ(e.target.value)} placeholder="Stock, make, model, year or price" /></label>
         <label>Vehicle<select value={ad.vehicle_id} onChange={e=>setAd({...ad,vehicle_id:e.target.value})}><option value="">Choose available vehicle</option>{choices.map(v=><option key={v.id} value={v.id}>{v.stock_no} - {v.model_year||''} {v.brand||''} {v.model||''} - ${Number(v.price_usd||0).toLocaleString()}</option>)}</select></label>
-        <label>Facebook post or ad reference<input value={ad.facebook_ref} onChange={e=>setAd({...ad,facebook_ref:e.target.value})} placeholder="Post ID or ad reference" /></label>
+        <label>Meta ad/post or Click-to-WhatsApp reference<input value={ad.facebook_ref} onChange={e=>setAd({...ad,facebook_ref:e.target.value})} placeholder="Exact post ID, ad ID or ctwa ref" /></label>
         <label>Start date<input type="datetime-local" value={ad.starts_at} onChange={e=>setAd({...ad,starts_at:e.target.value})} /></label>
         <label>End date<input type="datetime-local" value={ad.ends_at} onChange={e=>setAd({...ad,ends_at:e.target.value})} /></label>
         <label>Status<select value={ad.status} onChange={e=>setAd({...ad,status:e.target.value})}><option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option></select></label>

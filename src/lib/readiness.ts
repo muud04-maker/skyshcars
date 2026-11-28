@@ -84,6 +84,8 @@ export async function launchReadiness(){
   if(!fbMissing.length&&!fb.debugAvailable)add({id:'fb_debug',area:'Facebook',label:'Token expiry & permission check',status:'info',needs:missing('META_APP_ID','META_APP_SECRET'),detail:`Optional — ${needsText(missing('META_APP_ID','META_APP_SECRET'))}`});
   if(!has('META_VERIFY_TOKEN'))add({id:'fb_messenger',area:'Facebook',label:'Messenger replies',status:'info',needs:['META_VERIFY_TOKEN'],detail:`Optional — ${needsText(['META_VERIFY_TOKEN'])} to connect the Messenger webhook.`});
   if(!has('AUTOMATION_CRON_SECRET'))add({id:'cron',area:'Facebook',label:'Scheduled campaigns',status:'info',needs:['AUTOMATION_CRON_SECRET'],detail:`Optional — scheduled campaigns only run when sent manually. ${needsText(['AUTOMATION_CRON_SECRET'])}`});
+  add({id:'wa_reply_scheduler',area:'WhatsApp AI',label:'Reliable AI reply worker',status:has('AUTOMATION_CRON_SECRET')?'info':'warn',needs:has('AUTOMATION_CRON_SECRET')?[]:['AUTOMATION_CRON_SECRET'],
+    detail:has('AUTOMATION_CRON_SECRET')?'Secret is present. Confirm Hostinger runs /api/cron/ai-replies every minute; the in-process accelerator helps, but the cron is the restart-safe fallback.':`${needsText(['AUTOMATION_CRON_SECRET'])} and a once-per-minute Hostinger cron for /api/cron/ai-replies.`});
 
   let inventory:any={cars:0,motorcycles:0,realPhotoVehicles:0,pendingImports:0};
   let group:any={configured:false,online:false,lastHeartbeat:null,authorizedGroups:0};
