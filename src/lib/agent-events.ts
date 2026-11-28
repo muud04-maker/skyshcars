@@ -1,6 +1,12 @@
 import { db, rows } from './db';
 
 let ready: Promise<void> | null = null;
+function redactDiagnostic(value: string) {
+  return value
+    .replace(/\bEAA[A-Za-z0-9_-]{20,}\b/g, '[meta-token removed]')
+    .replace(/([?&](?:access_token|token)=)[^&\s"']+/gi, '$1[removed]')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=-]{20,}/gi, '$1 [removed]');
+}
 export function ensureAgentEvents(){
   if(!ready) ready=db().execute(`CREATE TABLE IF NOT EXISTS ai_agent_events(
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -17,7 +23,7 @@ export function ensureAgentEvents(){
 export async function agentEvent(conversationId:number|null, externalMessageId:string|null, eventType:string, status:string, details?:unknown){
   try{
     await ensureAgentEvents();
-    const text=details==null?null:(typeof details==='string'?details:JSON.stringify(details));
+    const text=details==null?null:redactDiagnostic(typeof details==='string'?details:JSON.stringify(details));
     await db().execute('INSERT INTO ai_agent_events(conversation_id,external_message_id,event_type,status,details) VALUES(?,?,?,?,?)',[conversationId,externalMessageId,eventType,status,text?.slice(0,12000)||null]);
   }catch(e){console.error('AGENT_EVENT_LOG',e)}
 }

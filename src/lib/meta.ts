@@ -97,7 +97,10 @@ async function withMetaCredentials<T>(fn: (token: string, phoneId: string) => Pr
       }
     }
   }
-  throw new Error('WhatsApp send failed with all configured credentials: ' + errors.slice(-6).join(' | '));
+  const safeErrors = errors.slice(-6).join(' | ')
+    .replace(/\bEAA[A-Za-z0-9_-]{20,}\b/g, '[meta-token removed]')
+    .replace(/([?&](?:access_token|token)=)[^&\s"']+/gi, '$1[removed]');
+  throw new Error('WhatsApp send failed with all configured credentials: ' + safeErrors);
 }
 
 export async function downloadWhatsAppMedia(mediaId: string) {
