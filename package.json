@@ -13,11 +13,11 @@
     "test:visual": "playwright test tests/visual --reporter=list"
   },
   "dependencies": {
-    "axios": "^1.12.2",
+    "axios": "^1.21.1",
     "dotenv": "^17.2.2",
     "lucide-react": "^1.63.0",
     "mysql2": "^3.15.3",
-    "next": "16.3.8",
+    "next": "^16.4.6",
     "next-auth": "^5.0.0-beta.25",
     "react": "19.1.1",
     "react-dom": "19.1.1",
