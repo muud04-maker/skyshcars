@@ -5,7 +5,7 @@ import {ensureLast50Vehicles} from '../../../../lib/inventory-seed';
 import {ensureAiCatalog} from '../../../../lib/ai-catalog';
 /** "Let the AI sell this car": ON unless the form explicitly unticks it. */
 async function setAiEnabled(id:number,v:any){try{await ensureAiCatalog();await db().execute('UPDATE vehicles SET ai_enabled=? WHERE id=?',[v===false||v===0||v==='0'?0:1,id])}catch(e){console.error('AI_ENABLED_SAVE',e)}}
-const allowed=['category','brand','manufacturer','model','trim_name','model_year','manufacturing_date','mileage_km','engine','transmission','fuel_type','drivetrain','steering','color','price_usd','supplier_price_usd','supplier_currency','source_description','extraction_method','extraction_quality','location','status','description'];
+const allowed=['category','brand','manufacturer','model','trim_name','model_year','manufacturing_date','mileage_km','engine','transmission','fuel_type','drivetrain','steering','color','price_usd','supplier_price_usd','supplier_currency','source_description','extraction_method','extraction_quality','location','status','description','specs'];
 
 async function ensureVehicleSchema(){
   try{

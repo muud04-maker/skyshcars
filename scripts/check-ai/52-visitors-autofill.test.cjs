@@ -85,3 +85,47 @@ test('publishing requires year, final price and an approved photo through normal
   assert.match(api, /m\.media_type='image' AND m\.review_status='approved'|media_type='image' AND review_status='approved'/);
   assert.match(bulk, /m\.media_type='image' AND m\.review_status='approved'/);
 });
+
+test('Today\'s Advertisements supports priority, custom AI instructions and associated inquiries', () => {
+  const ads = read('src/lib/ad-campaigns.ts');
+  const ui = read('src/app/admin/campaigns/CampaignsClient.tsx');
+  const referral = read('src/lib/referrals.ts');
+  for (const field of ['ai_instructions', 'priority', 'inquiry_count', 'last_inquiry_at']) {
+    assert.match(ads, new RegExp(field));
+  }
+  assert.match(ui, /Today&apos;s Advertisements/);
+  assert.match(ui, /Advertisement priority/);
+  assert.match(ui, /Custom AI instructions/);
+  assert.match(referral, /campaignInstructions/);
+});
+
+test('visitor dashboard distinguishes anonymous visitors and measures identifiable site actions', () => {
+  const library = read('src/lib/visitor-analytics.ts');
+  const ui = read('src/app/admin/visitors/VisitorsClient.tsx');
+  const tracker = read('src/components/VisitorTracker.tsx');
+  for (const field of ['week_visitors', 'month_visitors', 'returning_visitors', 'popularVehicles', 'whatsapp_clicks', 'conversion_rate', 'identified_customers']) {
+    assert.match(library + ui, new RegExp(field));
+  }
+  assert.match(tracker, /whatsapp_click/);
+  assert.match(tracker, /quote_submit/);
+  assert.match(library, /INTERVAL 180 DAY/);
+});
+
+test('customer CRM keeps staff-owned sales and follow-up status separate from AI memory', () => {
+  const context = read('src/lib/customer-context.ts');
+  const api = read('src/app/api/admin/customer-history/[id]/route.ts');
+  const ui = read('src/app/admin/customer-history/CustomerHistoryClient.tsx');
+  assert.match(context, /setCustomerStatus/);
+  assert.match(context, /sales_status/);
+  assert.match(context, /follow_up_status/);
+  assert.match(api, /update_status/);
+  assert.match(ui, /Save CRM status/);
+});
+
+test('vehicle autofill persists extracted specifications with the vehicle', () => {
+  const form = read('src/app/admin/vehicles/_components/VehicleForm.tsx');
+  const api = read('src/app/api/admin/vehicles/route.ts');
+  assert.match(form, /draft\.specs/);
+  assert.match(form, /Additional specifications \(JSON\)/);
+  assert.match(api, /'specs'/);
+});

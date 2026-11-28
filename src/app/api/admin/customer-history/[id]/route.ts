@@ -6,7 +6,7 @@
 import { NextResponse } from 'next/server';
 import { adminDenied } from '../../../../../lib/admin-guard';
 import { getAdminSession } from '../../../../../lib/admin';
-import { customer360, customerTimeline, setAssignedStaff } from '../../../../../lib/customer-context';
+import { customer360, customerTimeline, setAssignedStaff, setCustomerStatus } from '../../../../../lib/customer-context';
 import { addNote, deleteNote, updateNote } from '../../../../../lib/staff-notes';
 import { deleteFact, setFact } from '../../../../../lib/customer-facts';
 
@@ -42,6 +42,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     else if (action === 'set_fact') await setFact(customerId, String(b.fact_key || ''), String(b.fact_value || ''), by);
     else if (action === 'delete_fact') await deleteFact(customerId, String(b.fact_key || ''), by);
     else if (action === 'assign_staff') await setAssignedStaff(customerId, b.staff == null ? null : String(b.staff));
+    else if (action === 'update_status') await setCustomerStatus(customerId, {
+      sales_status: b.sales_status == null ? null : String(b.sales_status),
+      follow_up_status: b.follow_up_status == null ? null : String(b.follow_up_status),
+      follow_up_at: b.follow_up_at == null ? null : String(b.follow_up_at),
+    });
     else return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
     const data = await view(customerId);
     return NextResponse.json({ ok: true, ...data });

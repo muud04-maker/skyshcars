@@ -18,14 +18,22 @@ import { notesForCustomer } from './staff-notes';
 export type CustomerFilters = {
   q?: string; channel?: string; category?: string; needsReply?: boolean;
   handled?: 'ai' | 'staff' | ''; from?: string; to?: string; page?: number; limit?: number;
+  sort?: string;
 };
 
 let assignedReady: Promise<void> | null = null;
 /** Additive column: who on the team owns this customer (Part 2). */
 export function ensureCustomerContextSchema() {
   if (!assignedReady) assignedReady = (async () => {
-    try { await db().execute(`ALTER TABLE customers ADD COLUMN assigned_staff VARCHAR(191) NULL`); }
-    catch (e: any) { if (e?.code !== 'ER_DUP_FIELDNAME') throw e; }
+    for (const [column, definition] of [
+      ['assigned_staff', 'VARCHAR(191) NULL'],
+      ['sales_status', "VARCHAR(40) NULL DEFAULT 'new'"],
+      ['follow_up_status', "VARCHAR(40) NULL DEFAULT 'none'"],
+      ['follow_up_at', 'DATETIME NULL'],
+    ] as Array<[string, string]>) {
+      try { await db().execute(`ALTER TABLE customers ADD COLUMN ${column} ${definition}`); }
+      catch (e: any) { if (e?.code !== 'ER_DUP_FIELDNAME') throw e; }
+    }
   })().catch(e => { assignedReady = null; throw e; });
   return assignedReady;
 }
@@ -78,9 +86,14 @@ export async function customerList(f: CustomerFilters = {}) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(to)) { w.push('g.last_contact <= ?'); a.push(`${to} 23:59:59`); }
   const limit = Math.max(5, Math.min(100, Number(f.limit) || 30));
   const page = Math.max(1, Number(f.page) || 1);
+  const order = f.sort === 'oldest'
+    ? 'g.last_contact ASC,cu.id ASC'
+    : f.sort === 'name'
+      ? 'cu.full_name ASC,cu.id DESC'
+      : 'g.last_contact DESC,cu.id DESC';
 
   const list = await rows<any>(`SELECT cu.id,cu.full_name,cu.phone,cu.whatsapp_id,cu.facebook_psid,cu.country,
-      cu.preferred_language,cu.notes,cu.assigned_staff,cu.created_at,
+      cu.preferred_language,cu.notes,cu.assigned_staff,cu.sales_status,cu.follow_up_status,cu.follow_up_at,cu.created_at,
       g.conversation_count,g.channels,g.message_count,g.ai_count,g.staff_count,g.inbound_count,g.last_contact,g.last_message,
       lc.id last_conversation_id, lc.mode last_mode, lc.channel last_channel,
       s.current_vehicle_id, v.stock_no,v.brand,v.model,v.model_year,v.category,v.price_usd,
@@ -112,7 +125,7 @@ export async function customerList(f: CustomerFilters = {}) {
     LEFT JOIN conversation_state s ON s.conversation_id=lc.id
     LEFT JOIN vehicles v ON v.id=s.current_vehicle_id
     WHERE ${w.join(' AND ')}
-    ORDER BY g.last_contact DESC, cu.id DESC
+    ORDER BY ${order}
     LIMIT ${limit} OFFSET ${(page - 1) * limit}`, a).catch(() => []);
 
   const total = Number((await one<any>(`SELECT COUNT(*) n FROM customers cu
@@ -127,6 +140,8 @@ export async function customerList(f: CustomerFilters = {}) {
     list: list.map((r: any) => ({
       ...r,
       id: Number(r.id),
+      sales_status: r.sales_status || 'new',
+      follow_up_status: r.follow_up_status || 'none',
       conversation_count: Number(r.conversation_count || 0),
       message_count: Number(r.message_count || 0),
       ai_count: Number(r.ai_count || 0),
@@ -155,7 +170,7 @@ export async function customer360(customerId: number) {
   const id = Number(customerId);
   if (!id) return null;
   await ensureCustomerContextSchema();
-  const customer = await one<any>(`SELECT id,full_name,phone,whatsapp_id,facebook_psid,email,country,preferred_language,notes,assigned_staff,created_at,updated_at
+  const customer = await one<any>(`SELECT id,full_name,phone,whatsapp_id,facebook_psid,email,country,preferred_language,notes,assigned_staff,sales_status,follow_up_status,follow_up_at,created_at,updated_at
     FROM customers WHERE id=? LIMIT 1`, [id]);
   if (!customer) return null;
 
@@ -252,6 +267,21 @@ export async function setAssignedStaff(customerId: number, staff: string | null)
   const value = String(staff == null ? '' : staff).trim().slice(0, 191) || null;
   await db().execute('UPDATE customers SET assigned_staff=? WHERE id=?', [value, Number(customerId)]);
   return { ok: true, assigned_staff: value };
+}
+
+/** Staff-owned CRM status. These values are never inferred or overwritten by the sales AI. */
+export async function setCustomerStatus(
+  customerId: number,
+  input: { sales_status?: string | null; follow_up_status?: string | null; follow_up_at?: string | null },
+) {
+  await ensureCustomerContextSchema();
+  const id = Number(customerId);
+  if (!id) throw new Error('Customer not found');
+  const sales = String(input.sales_status == null ? '' : input.sales_status).trim().slice(0, 40) || null;
+  const follow = String(input.follow_up_status == null ? '' : input.follow_up_status).trim().slice(0, 40) || null;
+  const followAt = String(input.follow_up_at || '').trim().replace('T', ' ').slice(0, 19) || null;
+  await db().execute('UPDATE customers SET sales_status=?,follow_up_status=?,follow_up_at=? WHERE id=?', [sales, follow, followAt, id]);
+  return { ok: true, sales_status: sales, follow_up_status: follow, follow_up_at: followAt };
 }
 
 /** ONE chronological timeline for a customer across every channel (Part 4). */

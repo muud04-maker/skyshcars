@@ -14,7 +14,7 @@ const money = (v: any) => (v == null || Number(v) <= 0 ? '-' : '$' + Number(v).t
 const title = (v: any) => [v?.model_year, v?.brand, v?.model].filter(Boolean).join(' ');
 
 export default function CustomerHistoryClient() {
-  const [filters, setFilters] = useState({ q: '', channel: '', category: '', needs_reply: false, handled: '', from: '', to: '' });
+  const [filters, setFilters] = useState({ q: '', channel: '', category: '', needs_reply: false, handled: '', from: '', to: '', sort: '' });
   const [list, setList] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -26,6 +26,7 @@ export default function CustomerHistoryClient() {
   const [noteText, setNoteText] = useState('');
   const [factEdit, setFactEdit] = useState<any>({ key: '', value: '' });
   const [staff, setStaff] = useState('');
+  const [crm, setCrm] = useState({ sales_status: 'new', follow_up_status: 'none', follow_up_at: '' });
   const [timelineChannel, setTimelineChannel] = useState('');
 
   const loadList = useCallback(async (p = page) => {
@@ -37,6 +38,7 @@ export default function CustomerHistoryClient() {
     if (filters.needs_reply) qs.set('needs_reply', '1');
     if (filters.from) qs.set('from', filters.from);
     if (filters.to) qs.set('to', filters.to);
+    if (filters.sort) qs.set('sort', filters.sort);
     const r = await fetch('/api/admin/customer-history?' + qs, { cache: 'no-store' });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { setMsg(j.error || 'Could not load customers'); return; }
@@ -53,6 +55,11 @@ export default function CustomerHistoryClient() {
     setDetail(j.detail);
     setTimeline(j.timeline || []);
     setStaff(String(j.detail?.customer?.assigned_staff || ''));
+    setCrm({
+      sales_status: String(j.detail?.customer?.sales_status || 'new'),
+      follow_up_status: String(j.detail?.customer?.follow_up_status || 'none'),
+      follow_up_at: j.detail?.customer?.follow_up_at ? String(j.detail.customer.follow_up_at).replace(' ', 'T').slice(0, 16) : '',
+    });
   }, []);
 
   useEffect(() => { void loadList(page); }, [loadList, page]);
@@ -101,6 +108,16 @@ export default function CustomerHistoryClient() {
               <input placeholder="Assigned staff" value={staff} onChange={(e) => setStaff(e.target.value)} />
               <button type="button" className="miniBtn" disabled={busy} onClick={() => act({ action: 'assign_staff', staff })}>Save</button>
             </div>
+            <div className="chGrid2" style={{ marginTop: 10 }}>
+              <label>Sales status<select value={crm.sales_status} onChange={(e) => setCrm({ ...crm, sales_status: e.target.value })}>
+                {['new', 'qualified', 'negotiating', 'won', 'lost', 'invalid'].map((value) => <option key={value} value={value}>{value}</option>)}
+              </select></label>
+              <label>Follow-up<select value={crm.follow_up_status} onChange={(e) => setCrm({ ...crm, follow_up_status: e.target.value })}>
+                {['none', 'pending', 'contacted', 'waiting_customer', 'completed'].map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}
+              </select></label>
+              <label className="wide">Follow-up time<input type="datetime-local" value={crm.follow_up_at} onChange={(e) => setCrm({ ...crm, follow_up_at: e.target.value })} /></label>
+            </div>
+            <button type="button" className="miniBtn" disabled={busy} onClick={() => act({ action: 'update_status', ...crm })}>Save CRM status</button>
           </div>
 
           <div className="chCard">
@@ -224,6 +241,9 @@ export default function CustomerHistoryClient() {
       </select></label>
       <label>From<input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} /></label>
       <label>To<input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} /></label>
+      <label>Sort<select value={filters.sort} onChange={(e) => { setFilters({ ...filters, sort: e.target.value }); setPage(1); }}>
+        <option value="">Newest contact</option><option value="oldest">Oldest contact</option><option value="name">Name</option>
+      </select></label>
       <label>Only<select value={filters.needs_reply ? 'waiting' : ''} onChange={(e) => setFilters({ ...filters, needs_reply: e.target.value === 'waiting' })}>
         <option value="">Everyone</option><option value="waiting">Needs reply</option>
       </select></label>
@@ -243,6 +263,8 @@ export default function CustomerHistoryClient() {
             <em>{String(c.last_mode || 'ai').toUpperCase()}</em>
             {c.current_vehicle ? <em>{c.current_vehicle.stock_no} {title(c.current_vehicle)}</em> : null}
             {c.country ? <em>{c.country}</em> : null}
+            <em>{String(c.sales_status || 'new').toUpperCase()}</em>
+            {c.follow_up_status && c.follow_up_status !== 'none' ? <em>FOLLOW-UP {String(c.follow_up_status).replace('_', ' ').toUpperCase()}</em> : null}
             {c.preferred_language ? <em>{c.preferred_language}</em> : null}
             {c.assigned_staff ? <em>{c.assigned_staff}</em> : null}
           </span>

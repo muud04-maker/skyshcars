@@ -9,7 +9,7 @@ export default function CampaignsClient(){
   const [vehicles,setVehicles]=useState<any[]>([]);
   const [busy,setBusy]=useState(0);
   const [q,setQ]=useState('');
-  const [ad,setAd]=useState<any>({vehicle_id:'',facebook_ref:'',notes:'',starts_at:'',ends_at:'',status:'active',featured:false});
+  const [ad,setAd]=useState<any>({vehicle_id:'',facebook_ref:'',notes:'',ai_instructions:'',priority:0,starts_at:'',ends_at:'',status:'active',featured:false});
   const [message,setMessage]=useState('');
 
   async function load(){
@@ -30,7 +30,7 @@ export default function CampaignsClient(){
     const j=await r.json().catch(()=>({}));
     if(!r.ok)return setMessage(j.error||'Could not save advertisement');
     setMessage('Advertisement campaign saved.');
-    setAd({vehicle_id:'',facebook_ref:'',notes:'',starts_at:'',ends_at:'',status:'active',featured:false});
+    setAd({vehicle_id:'',facebook_ref:'',notes:'',ai_instructions:'',priority:0,starts_at:'',ends_at:'',status:'active',featured:false});
     await load();
   }
   async function setAdStatus(row:any,status:string){
@@ -47,21 +47,23 @@ export default function CampaignsClient(){
 
   return <div style={{display:'grid',gap:18}}>
     <section className="card">
-      <div className="sectionHead"><div><h2>Ads linked to the AI</h2><p className="muted">When someone opens a new WhatsApp or Messenger chat from an advertisement, the AI needs the exact vehicle behind that ad. Enter the Meta ad/post ID or Click-to-WhatsApp reference from the ad; the ad headline can also resolve it when it clearly names one stock unit.</p></div><span className="badge">{ads.filter(a=>a.status==='active').length} active</span></div>
+      <div className="sectionHead"><div><h2>Today&apos;s Advertisements</h2><p className="muted">Link every active advertisement to its exact vehicle. Exact Meta referral data and the customer&apos;s own vehicle choice always outrank campaign context.</p></div><span className="badge">{ads.filter(a=>a.status==='active').length} active</span></div>
       <div className="formGrid">
         <label>Search inventory<input value={q} onChange={e=>setQ(e.target.value)} placeholder="Stock, make, model, year or price" /></label>
         <label>Vehicle<select value={ad.vehicle_id} onChange={e=>setAd({...ad,vehicle_id:e.target.value})}><option value="">Choose available vehicle</option>{choices.map(v=><option key={v.id} value={v.id}>{v.stock_no} - {v.model_year||''} {v.brand||''} {v.model||''} - ${Number(v.price_usd||0).toLocaleString()}</option>)}</select></label>
         <label>Meta ad/post or Click-to-WhatsApp reference<input value={ad.facebook_ref} onChange={e=>setAd({...ad,facebook_ref:e.target.value})} placeholder="Exact post ID, ad ID or ctwa ref" /></label>
+        <label>Advertisement priority<input type="number" min="-100" max="100" value={ad.priority} onChange={e=>setAd({...ad,priority:Number(e.target.value)})} /><small className="muted">Higher wins when more than one active campaign could apply.</small></label>
         <label>Start date<input type="datetime-local" value={ad.starts_at} onChange={e=>setAd({...ad,starts_at:e.target.value})} /></label>
         <label>End date<input type="datetime-local" value={ad.ends_at} onChange={e=>setAd({...ad,ends_at:e.target.value})} /></label>
         <label>Status<select value={ad.status} onChange={e=>setAd({...ad,status:e.target.value})}><option value="active">Active</option><option value="paused">Paused</option><option value="ended">Ended</option></select></label>
         <label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" checked={!!ad.featured} onChange={e=>setAd({...ad,featured:e.target.checked})} />Featured advertisement</label>
       </div>
       <label>Campaign notes<textarea rows={3} value={ad.notes} onChange={e=>setAd({...ad,notes:e.target.value})} placeholder="Optional sales guidance. Inventory price and availability remain authoritative." /></label>
+      <label>Custom AI instructions<textarea rows={3} value={ad.ai_instructions} onChange={e=>setAd({...ad,ai_instructions:e.target.value})} placeholder="Instructions for replies from this advertisement. Never overrides verified inventory facts." /></label>
       {selected&&<p className="muted"><b>AI will receive:</b> {selected.model_year||''} {selected.brand||''} {selected.model||''} ({selected.stock_no}) at the current verified inventory price. The campaign is only used when the customer or referral supports this vehicle.</p>}
       <button className="btn" disabled={!ad.vehicle_id} onClick={saveAd}>Save advertisement campaign</button>
       {message&&<p><b>{message}</b></p>}
-      <div style={{display:'grid',gap:8,marginTop:14}}>{ads.length?ads.map(row=><div className="contextBlock" key={row.id}><b>{row.model_year} {row.brand} {row.model}</b> <span className="muted">| {row.stock_no} | {row.status} | ${Number(row.price_usd||0).toLocaleString()}</span><p className="muted">{row.facebook_ref?`Ad reference: ${row.facebook_ref}`:'No ad reference'} {row.starts_at?`| Starts ${String(row.starts_at).slice(0,16)}`:''} {row.ends_at?`| Ends ${String(row.ends_at).slice(0,16)}`:''}</p>{row.notes&&<p>{row.notes}</p>}<button className="miniBtn" disabled={busy===Number(row.id)} onClick={()=>setAdStatus(row,row.status==='active'?'paused':'active')}>{row.status==='active'?'Pause':'Activate'}</button> <button className="miniBtn" disabled={busy===Number(row.id)} onClick={()=>setAdStatus(row,'ended')}>End</button></div>):<p className="muted">No advertised vehicles configured.</p>}</div>
+      <div style={{display:'grid',gap:8,marginTop:14}}>{ads.length?ads.map(row=><div className="contextBlock" key={row.id}><b>{row.model_year} {row.brand} {row.model}</b> <span className="muted">| {row.stock_no} | {row.status} | ${Number(row.price_usd||0).toLocaleString()} | priority {Number(row.priority||0)}</span><p className="muted">{row.facebook_ref?`Ad reference: ${row.facebook_ref}`:'No ad reference'} {row.starts_at?`| Starts ${String(row.starts_at).slice(0,16)}`:''} {row.ends_at?`| Ends ${String(row.ends_at).slice(0,16)}`:''} | {Number(row.inquiry_count||0)} inquiry(s){row.last_inquiry_at?` | last ${String(row.last_inquiry_at).slice(0,16)}`:''}</p>{row.ai_instructions&&<p><b>AI:</b> {row.ai_instructions}</p>}{row.notes&&<p>{row.notes}</p>}<button className="miniBtn" disabled={busy===Number(row.id)} onClick={()=>setAdStatus(row,row.status==='active'?'paused':'active')}>{row.status==='active'?'Pause':'Activate'}</button> <button className="miniBtn" disabled={busy===Number(row.id)} onClick={()=>setAdStatus(row,'ended')}>End</button></div>):<p className="muted">No advertised vehicles configured.</p>}</div>
     </section>
 
     <section><h2>Vehicle publishing campaigns</h2><div style={{display:'grid',gap:12}}>{items.length===0?<div className="card"><p>No publishing campaigns yet.</p></div>:items.map(x=>{const ch=obj(x.channels);return <div className="card" key={x.id}><div style={{display:'flex',justifyContent:'space-between',gap:12,flexWrap:'wrap'}}><div><h3 style={{margin:0}}>{x.title}</h3><p className="muted">{x.stock_no||''} | {x.status} | {x.reason}</p></div><div>{ch.facebook?'Facebook ':''}{ch.whatsapp?'WhatsApp':''}</div></div>{x.last_error&&<p style={{color:'#a00'}}>{x.last_error}</p>}<div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{x.status==='draft'&&<button className="btn" onClick={()=>act(x.id,'approved')}>Approve</button>}{['draft','approved','failed'].includes(x.status)&&<button className="btn" disabled={busy===x.id} onClick={()=>act(x.id,'send')}>{busy===x.id?'Sending...':'Send now'}</button>}{!['sent','cancelled'].includes(x.status)&&<button className="btn" onClick={()=>act(x.id,'cancelled')}>Cancel</button>}</div></div>})}</div></section>

@@ -17,6 +17,7 @@ export type BurstRow = { id: number; message_type: string; body: string; externa
 export type ResolvedReferral = {
   vehicle: any; aiEnabled: boolean; method: string;
   headline?: string | null; body?: string | null; sourceUrl?: string | null; advertisedPrice?: number | null;
+  campaignId?: number | null; campaignInstructions?: string | null;
   hint?: { brand?: string | null; model?: string | null; year?: number | null; category?: string | null } | null;
 };
 export type ComposeIn = {
@@ -25,6 +26,8 @@ export type ComposeIn = {
   referralVehicle?: any; referralAiEnabled?: boolean;
   referralHint?: ResolvedReferral['hint'];
   referralAdvertisedPrice?: number | null;
+  referralCampaignId?: number | null;
+  referralInstructions?: string | null;
   /** Admin dry-run note used to test a proposed instruction before activation. Never sent directly. */
   testNote?: string;
 };
@@ -159,7 +162,8 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       const welcomeDue = wcfg.enabled && !(await deps.welcomeAlreadySent(key));
       const composed = await deps.compose({ conversationId, burst, words, firstContact, welcomeDue, welcomeSent: !welcomeDue,
         referral: hasReferral, referralVehicle: referral?.vehicle || null, referralAiEnabled: referral ? referral.aiEnabled : false,
-        referralHint: referral?.hint || null, referralAdvertisedPrice: referral?.advertisedPrice ?? null });
+        referralHint: referral?.hint || null, referralAdvertisedPrice: referral?.advertisedPrice ?? null,
+        referralCampaignId: referral?.campaignId ?? null, referralInstructions: referral?.campaignInstructions ?? null });
 
       // More messages arrived while composing: answer them together in the next round.
       if (round < 2 && await deps.hasNewerCustomerMessage(conversationId, lastId)) continue;

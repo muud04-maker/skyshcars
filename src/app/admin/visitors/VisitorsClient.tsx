@@ -78,8 +78,14 @@ export default function VisitorsClient() {
         <div className="stat"><b>{Number(stats.visitors || 0).toLocaleString()}</b><span>Visitors</span></div>
         <div className="stat"><b>{Number(stats.live_now || 0).toLocaleString()}</b><span>Active now</span></div>
         <div className="stat"><b>{Number(stats.today_visitors || 0).toLocaleString()}</b><span>Today</span></div>
+        <div className="stat"><b>{Number(stats.week_visitors || 0).toLocaleString()}</b><span>Last 7 days</span></div>
+        <div className="stat"><b>{Number(stats.month_visitors || 0).toLocaleString()}</b><span>Last 30 days</span></div>
+        <div className="stat"><b>{Number(stats.returning_visitors || 0).toLocaleString()}</b><span>Returning</span></div>
         <div className="stat"><b>{Number(stats.page_views || 0).toLocaleString()}</b><span>Page views</span></div>
         <div className="stat"><b>{Number(stats.countries || 0).toLocaleString()}</b><span>Countries</span></div>
+        <div className="stat"><b>{Number(stats.whatsapp_clicks || 0).toLocaleString()}</b><span>WhatsApp clicks</span></div>
+        <div className="stat"><b>{Number(stats.conversion_rate || 0)}%</b><span>Visitor-to-inquiry</span></div>
+        <div className="stat"><b>{Number(stats.identified_customers || 0).toLocaleString()}</b><span>Identified customers</span></div>
       </div>
     </div>
 
@@ -101,6 +107,24 @@ export default function VisitorsClient() {
           <b>{row.name}</b>
           <small>{Number(row.visitors || 0)} visitor{Number(row.visitors || 0) === 1 ? '' : 's'} · {Number(row.page_views || 0)} views</small>
         </button>) : <p className="muted">No visitor data yet. Open the public website in another browser, then refresh this page.</p>}
+      </div>
+    </div>
+
+    <div className="chGrid2" style={{ marginBottom: 16 }}>
+      <div className="card">
+        <h2>Most popular vehicles</h2>
+        {(data?.popularVehicles || []).length ? (data?.popularVehicles || []).map((row: any) => <div className="chFact" key={row.vehicle_id}>
+          <span><a href={row.href} target="_blank">{row.title}</a>{row.stock_no ? ` · ${row.stock_no}` : ''}</span>
+          <small className="muted">{Number(row.page_views || 0)} views · {Number(row.visitors || 0)} visitors</small>
+        </div>) : <p className="muted">No vehicle-page traffic in this period.</p>}
+      </div>
+      <div className="card">
+        <h2>Traffic sources and devices</h2>
+        <div className="chGrid2">
+          <div><b>Sources</b>{(data?.sources || []).slice(0, 6).map((row: any) => <p key={row.label} className="muted">{row.label}: {Number(row.visitors || 0)}</p>)}</div>
+          <div><b>Devices</b>{(data?.devices || []).map((row: any) => <p key={row.label} className="muted">{row.label}: {Number(row.visitors || 0)}</p>)}</div>
+        </div>
+        <p className="muted" style={{ marginTop: 10 }}>Country is an estimate from hosting headers or an IP lookup. Anonymous visitors are never matched to a WhatsApp identity automatically.</p>
       </div>
     </div>
 

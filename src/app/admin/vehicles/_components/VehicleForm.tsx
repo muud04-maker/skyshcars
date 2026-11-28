@@ -18,6 +18,7 @@ const EMPTY = {
   price_usd: '', supplier_price_usd: '', supplier_currency: '', source_description: '', extraction_method: '', extraction_quality: '',
   location: 'China', status: 'available', description: '',
   ai_enabled: true, image_url: '',
+  specs: '',
 };
 type Photo = { file?: File; url: string; id?: number };
 type SupplierDraft = {
@@ -27,7 +28,7 @@ type SupplierDraft = {
   drive_type: string | null; steering: string | null; color: string | null; body_type: string | null;
   condition: string | null; location: string | null;
   price_value: number | null; price_currency: string | null; price_usd: number | null;
-  original_description: string; missing_fields?: string[]; extraction_quality?: string; extraction_method?: string;
+  original_description: string; specs?: Record<string, any>; missing_fields?: string[]; extraction_quality?: string; extraction_method?: string;
 };
 
 export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode: 'create' | 'edit'; initial?: any; onSaved?: (v: { id: number; stock_no: string }) => void; onCancel?: () => void }) {
@@ -105,6 +106,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
       supplier_currency: draft.price_currency || '',
       location: draft.location || current.location || 'China',
       description: draft.original_description || current.description || '',
+      specs: draft.specs && Object.keys(draft.specs).length ? JSON.stringify(draft.specs, null, 2) : current.specs || '',
       source_description: sourceText || draft.original_description || current.source_description,
       extraction_method: draft.extraction_method || 'deterministic',
       extraction_quality: draft.extraction_quality || 'partial',
@@ -170,6 +172,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
         mileage_km: f.mileage_km === '' ? null : Number(f.mileage_km),
         price_usd: f.price_usd === '' ? null : Number(f.price_usd),
         supplier_price_usd: f.supplier_price_usd === '' ? null : Number(f.supplier_price_usd),
+        specs: f.specs && String(f.specs).trim() ? String(f.specs) : null,
         source_description: sourceText || f.source_description || null };
       if (f.body_type) body.description = [f.description, `Body type: ${f.body_type}`].filter(Boolean).join('\n');
       if (f.condition) body.description = [body.description, `Condition: ${f.condition}`].filter(Boolean).join('\n');
@@ -342,6 +345,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
       <input type="checkbox" checked={!!f.ai_enabled} onChange={(e) => set('ai_enabled', e.target.checked)} /> <span>Let the AI sell this vehicle (AI Catalog) - separate from the public website status</span>
     </label>
     <label className="wide">Description<textarea value={f.description} onChange={(e) => set('description', e.target.value)} /></label>
+    <label className="wide">Additional specifications (JSON)<textarea rows={5} value={typeof f.specs === 'object' ? JSON.stringify(f.specs, null, 2) : String(f.specs || '')} onChange={(e) => set('specs', e.target.value)} placeholder={'{"engine_capacity":"2.8L","condition":"used"}'} /></label>
     {f.source_description ? <label className="wide">Original supplier description (preserved)<textarea rows={6} value={f.source_description} readOnly /></label> : null}
     {f.image_url !== undefined ? <label>Extra exact photo URL<input value={f.image_url || ''} onChange={(e) => set('image_url', e.target.value)} placeholder="https://..." /></label> : null}
 

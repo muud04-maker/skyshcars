@@ -19,6 +19,7 @@ export async function GET(req: Request) {
       needsReply: q.get('needs_reply') === '1',
       handled: (q.get('handled') === 'ai' || q.get('handled') === 'staff') ? q.get('handled') as 'ai' | 'staff' : '',
       from: q.get('from') || '', to: q.get('to') || '',
+      sort: q.get('sort') || '',
       page: Number(q.get('page')) || 1,
       limit: Number(q.get('limit')) || 30,
     });

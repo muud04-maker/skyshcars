@@ -7,7 +7,9 @@ import { processDueAiReplies } from '../../../../lib/ai-queue-worker';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
-  const secret = process.env.AUTOMATION_CRON_SECRET || '';
+  // WHATSAPP_SERVICE_SECRET is an established server-only secret already used by the bridge.
+  // It is a fallback only until the dedicated AUTOMATION_CRON_SECRET is added in Hostinger.
+  const secret = process.env.AUTOMATION_CRON_SECRET || process.env.WHATSAPP_SERVICE_SECRET || '';
   const given = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || new URL(req.url).searchParams.get('secret') || '';
   if (!secret || given !== secret) return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   const results = await processDueAiReplies().catch((e) => { console.error('AI_QUEUE_CRON', e); return []; });

@@ -109,7 +109,8 @@ export function referralNote(i: ComposeIn) {
   const priceCorrection=advertised>0&&current>0&&advertised!==current
     ? ` The advertisement displayed $${advertised.toLocaleString('en-US')}, but the verified current price is $${current.toLocaleString('en-US')}. Use the verified current price and briefly note the ad may be outdated.`
     : '';
-  return ` The customer tapped our Facebook post for exactly this car: ${title}${v.stock_no ? `, stock ${v.stock_no}` : ''}${bits ? ` (${bits})` : ''}, ${Number(v.exact_photo_count || 0)} exact photo(s) on file. Answer with its name, year, price and the key specs above, then ask ONLY for the destination. Do NOT ask which vehicle they mean.${priceCorrection}`;
+  const campaign = String(i.referralInstructions || '').replace(/\s+/g, ' ').trim().slice(0, 800);
+  return ` The customer tapped our Facebook post for exactly this car: ${title}${v.stock_no ? `, stock ${v.stock_no}` : ''}${bits ? ` (${bits})` : ''}, ${Number(v.exact_photo_count || 0)} exact photo(s) on file. Answer with its name, year, price and the key specs above, then ask ONLY for the destination. Do NOT ask which vehicle they mean.${priceCorrection}${campaign ? ` ACTIVE ADVERTISEMENT INSTRUCTION (never override verified vehicle fields, price, stock, availability, payments, delivery or shipping policy): ${campaign}` : ''}`;
 }
 
 export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise<ComposeOut> {

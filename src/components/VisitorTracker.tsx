@@ -63,5 +63,43 @@ export default function VisitorTracker() {
     return () => window.clearTimeout(timer);
   }, [pathname, searchParams]);
 
+  useEffect(() => {
+    function trackAction(eventType: 'whatsapp_click' | 'quote_submit') {
+      if (!pathname || pathname.startsWith('/admin') || pathname.startsWith('/lab')) return;
+      const payload = JSON.stringify({
+        visitor_id: storedId(window.localStorage, 'skycars_visitor'),
+        session_id: storedId(window.sessionStorage, 'skycars_visit'),
+        path: pathname,
+        event_type: eventType,
+        intent: {},
+        referrer: document.referrer,
+        locale: navigator.language || '',
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || '',
+      });
+      fetch('/api/visitors/track', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      }).catch(() => {});
+    }
+    const click = (event: MouseEvent) => {
+      const target = event.target as Element | null;
+      const anchor = target?.closest('a') as HTMLAnchorElement | null;
+      if (anchor && /^(https:\/\/(wa\.me|api\.whatsapp\.com)\/|https:\/\/web\.whatsapp\.com\/)/i.test(anchor.href)) {
+        trackAction('whatsapp_click');
+      }
+    };
+    const submit = () => {
+      if (pathname === '/quote') trackAction('quote_submit');
+    };
+    document.addEventListener('click', click, true);
+    document.addEventListener('submit', submit, true);
+    return () => {
+      document.removeEventListener('click', click, true);
+      document.removeEventListener('submit', submit, true);
+    };
+  }, [pathname]);
+
   return null;
 }

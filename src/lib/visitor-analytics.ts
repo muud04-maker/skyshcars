@@ -26,6 +26,7 @@ export type CountryGeo = { code: string | null; name: string | null; source: str
 
 let ready: Promise<void> | null = null;
 const geoCache = new Map<string, { value: CountryGeo; expires: number }>();
+let lastRetentionRun = 0;
 
 export function ensureVisitorAnalyticsSchema() {
   if (!ready) {
@@ -63,11 +64,14 @@ export function ensureVisitorAnalyticsSchema() {
         visitor_session_id BIGINT UNSIGNED NOT NULL,
         path VARCHAR(512) NOT NULL,
         intent VARCHAR(40) NOT NULL,
+        event_type VARCHAR(40) NOT NULL DEFAULT 'page_view',
         intent_detail VARCHAR(500) NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_visitor_event_session(visitor_session_id,created_at),
         INDEX idx_visitor_event_time(created_at)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+      try { await db().execute(`ALTER TABLE website_visitor_events ADD COLUMN event_type VARCHAR(40) NOT NULL DEFAULT 'page_view' AFTER intent`); }
+      catch (error: any) { if (error?.code !== 'ER_DUP_FIELDNAME') throw error; }
     })().catch((error) => {
       ready = null;
       throw error;
@@ -258,7 +262,14 @@ export async function trackVisitor(req: Request, input: any) {
   const visitorHash = digest(visitorId);
   const sessionHash = digest(`session:${sessionId}`);
   const path = safePath(input?.path);
-  const intent = visitorIntent(path, safeIntentDetail(input?.intent));
+  const eventType = ['page_view', 'whatsapp_click', 'quote_submit'].includes(String(input?.event_type || ''))
+    ? String(input.event_type)
+    : 'page_view';
+  const intent = eventType === 'quote_submit'
+    ? { intent: 'shipping_quote' as VisitorIntent, intent_detail: safeIntentDetail(input?.intent) }
+    : eventType === 'whatsapp_click'
+      ? { intent: 'contact_sales' as VisitorIntent, intent_detail: safeIntentDetail(input?.intent) || 'WhatsApp contact click' }
+      : visitorIntent(path, safeIntentDetail(input?.intent));
   const existing = await one<any>(
     `SELECT country_code,country_name,country_source FROM website_visitor_sessions WHERE session_hash=? LIMIT 1`,
     [sessionHash],
@@ -294,7 +305,7 @@ export async function trackVisitor(req: Request, input: any) {
       timezone=COALESCE(VALUES(timezone),timezone),
       referrer_host=COALESCE(VALUES(referrer_host),referrer_host),
       last_path=VALUES(last_path),intent=VALUES(intent),intent_detail=VALUES(intent_detail),
-      page_views=page_views+1,last_seen=NOW()`,
+      page_views=page_views+${eventType === 'page_view' ? 1 : 0},last_seen=NOW()`,
     [
       visitorHash, sessionHash, country.code, country.name, country.source,
       ua.browser, ua.device_type, ua.operating_system, browserLocale, timezone, referrer,
@@ -306,9 +317,16 @@ export async function trackVisitor(req: Request, input: any) {
     : { id: Number(result?.insertId || 0) };
   if (sessionRow?.id) {
     await db().execute(
-      'INSERT INTO website_visitor_events(visitor_session_id,path,intent,intent_detail) VALUES(?,?,?,?)',
-      [Number(sessionRow.id), path, intent.intent, intent.intent_detail],
+      'INSERT INTO website_visitor_events(visitor_session_id,path,intent,event_type,intent_detail) VALUES(?,?,?,?,?)',
+      [Number(sessionRow.id), path, intent.intent, eventType, intent.intent_detail],
     );
+  }
+  if (Date.now() - lastRetentionRun > 24 * 60 * 60 * 1000) {
+    lastRetentionRun = Date.now();
+    await Promise.all([
+      db().execute('DELETE FROM website_visitor_events WHERE created_at < NOW() - INTERVAL 180 DAY').catch(() => {}),
+      db().execute('DELETE FROM website_visitor_sessions WHERE last_seen < NOW() - INTERVAL 180 DAY').catch(() => {}),
+    ]);
   }
   return { ok: true, country: country.code, intent: intent.intent };
 }
@@ -351,12 +369,16 @@ export async function visitorOverview(filters: VisitorFilters = {}) {
   }
   const filterSql = where.join(' AND ');
 
-  const [totals, today, countries, intents, visitors, total] = await Promise.all([
+  const [totals, today, week, month, returning, countries, intents, devices, sources, popularRaw, eventCounts, identified, visitors, total] = await Promise.all([
     one<any>(`SELECT COUNT(DISTINCT visitor_hash) visitors,COUNT(*) sessions,COALESCE(SUM(page_views),0) page_views,
         COUNT(DISTINCT CASE WHEN last_seen>=NOW()-INTERVAL 5 MINUTE THEN visitor_hash END) live_now
       FROM website_visitor_sessions WHERE ${filterSql}`, args),
     one<any>(`SELECT COUNT(DISTINCT visitor_hash) visitors,COUNT(*) sessions,COALESCE(SUM(page_views),0) page_views
       FROM website_visitor_sessions WHERE last_seen>=CURDATE()`),
+    one<any>(`SELECT COUNT(DISTINCT visitor_hash) visitors FROM website_visitor_sessions WHERE last_seen>=NOW()-INTERVAL 7 DAY`).catch(() => null),
+    one<any>(`SELECT COUNT(DISTINCT visitor_hash) visitors FROM website_visitor_sessions WHERE last_seen>=NOW()-INTERVAL 30 DAY`).catch(() => null),
+    one<any>(`SELECT COUNT(*) n FROM (SELECT visitor_hash FROM website_visitor_sessions
+      WHERE last_seen>=${since} GROUP BY visitor_hash HAVING COUNT(DISTINCT session_hash)>1) returning`).catch(() => null),
     rows<any>(`SELECT COALESCE(country_code,'--') code,COALESCE(country_name,'Unknown') name,
         COUNT(DISTINCT visitor_hash) visitors,COUNT(*) sessions,COALESCE(SUM(page_views),0) page_views
       FROM website_visitor_sessions WHERE ${filterSql}
@@ -364,6 +386,24 @@ export async function visitorOverview(filters: VisitorFilters = {}) {
     rows<any>(`SELECT intent,COUNT(DISTINCT visitor_hash) visitors,COUNT(*) sessions
       FROM website_visitor_sessions WHERE ${filterSql}
       GROUP BY intent ORDER BY visitors DESC LIMIT 20`, args),
+    rows<any>(`SELECT COALESCE(device_type,'unknown') label,COUNT(DISTINCT visitor_hash) visitors
+      FROM website_visitor_sessions WHERE ${filterSql} GROUP BY device_type ORDER BY visitors DESC`, args).catch(() => []),
+    rows<any>(`SELECT COALESCE(referrer_host,'Direct / app') label,COUNT(DISTINCT visitor_hash) visitors
+      FROM website_visitor_sessions WHERE ${filterSql} GROUP BY referrer_host ORDER BY visitors DESC LIMIT 15`, args).catch(() => []),
+    rows<any>(`SELECT CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(e.path,'?',1),'/',-1) AS UNSIGNED) vehicle_id,
+        COUNT(*) page_views,COUNT(DISTINCT s.visitor_hash) visitors
+      FROM website_visitor_events e JOIN website_visitor_sessions s ON s.id=e.visitor_session_id
+      WHERE e.event_type='page_view' AND e.path REGEXP '^/vehicles/[0-9]+/?$' AND s.last_seen>=${since}
+      GROUP BY vehicle_id ORDER BY page_views DESC LIMIT 12`).catch(() => []),
+    one<any>(`SELECT
+        SUM(e.event_type='whatsapp_click') whatsapp_clicks,
+        SUM(e.event_type='quote_submit') quote_submits,
+        COUNT(DISTINCT CASE WHEN e.event_type IN ('whatsapp_click','quote_submit') THEN e.visitor_session_id END) converting_sessions
+      FROM website_visitor_events e JOIN website_visitor_sessions s ON s.id=e.visitor_session_id
+      WHERE s.last_seen>=${since}`).catch(() => null),
+    one<any>(`SELECT COUNT(DISTINCT cu.id) n FROM customers cu
+      JOIN conversations c ON c.customer_id=cu.id
+      WHERE c.last_message_at>=${since}`).catch(() => null),
     rows<any>(`SELECT id,visitor_hash,session_hash,country_code,country_name,country_source,city,region,
         browser,device_type,operating_system,browser_locale,timezone,referrer_host,landing_path,last_path,
         intent,intent_detail,page_views,first_seen,last_seen,
@@ -374,6 +414,22 @@ export async function visitorOverview(filters: VisitorFilters = {}) {
     one<any>(`SELECT COUNT(*) n FROM website_visitor_sessions WHERE ${filterSql}`, args),
   ]);
 
+  const vehicleIds = popularRaw.map((row: any) => Number(row.vehicle_id)).filter(Boolean);
+  const vehicleRows = vehicleIds.length ? await rows<any>(
+    `SELECT id,stock_no,brand,model,model_year FROM vehicles WHERE id IN (${vehicleIds.map(() => '?').join(',')})`,
+    vehicleIds,
+  ).catch(() => []) : [];
+  const vehicleById = new Map(vehicleRows.map((row: any) => [Number(row.id), row]));
+  const popularVehicles = popularRaw.map((row: any) => {
+    const vehicle: any = vehicleById.get(Number(row.vehicle_id));
+    return {
+      ...row,
+      title: vehicle ? [vehicle.model_year, vehicle.brand, vehicle.model].filter(Boolean).join(' ') : `Vehicle #${row.vehicle_id}`,
+      stock_no: vehicle?.stock_no || null,
+      href: `/vehicles/${row.vehicle_id}`,
+    };
+  });
+
   return {
     days,
     stats: {
@@ -383,10 +439,22 @@ export async function visitorOverview(filters: VisitorFilters = {}) {
       live_now: Number(totals?.live_now || 0),
       today_visitors: Number(today?.visitors || 0),
       today_page_views: Number(today?.page_views || 0),
+      week_visitors: Number(week?.visitors || 0),
+      month_visitors: Number(month?.visitors || 0),
+      returning_visitors: Number(returning?.n || 0),
+      identified_customers: Number(identified?.n || 0),
+      whatsapp_clicks: Number(eventCounts?.whatsapp_clicks || 0),
+      quote_submits: Number(eventCounts?.quote_submits || 0),
+      conversion_rate: Number(totals?.sessions || 0)
+        ? Math.round((Number(eventCounts?.converting_sessions || 0) / Number(totals.sessions)) * 100)
+        : 0,
       countries: countries.length,
     },
     countries,
     intents,
+    devices,
+    sources,
+    popularVehicles,
     visitors: visitors.map((row: any) => ({
       ...row,
       id: Number(row.id),

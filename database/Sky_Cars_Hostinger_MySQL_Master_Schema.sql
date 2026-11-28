@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS website_visitor_events (
  visitor_session_id BIGINT UNSIGNED NOT NULL,
  path VARCHAR(512) NOT NULL,
  intent VARCHAR(40) NOT NULL,
+ event_type VARCHAR(40) NOT NULL DEFAULT 'page_view',
  intent_detail VARCHAR(500) NULL,
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  INDEX idx_visitor_event_session(visitor_session_id,created_at),
@@ -686,8 +687,13 @@ CREATE TABLE IF NOT EXISTS staff_tasks (
  INDEX idx_task_customer(customer_id,created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Who on the team owns a customer (added by the app at runtime as well).
+-- Staff-owned CRM fields (added by the app at runtime as well).
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS assigned_staff VARCHAR(191) NULL;
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS sales_status VARCHAR(40) NULL DEFAULT 'new';
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS follow_up_status VARCHAR(40) NULL DEFAULT 'none';
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS follow_up_at DATETIME NULL;
+ALTER TABLE ai_ad_campaigns ADD COLUMN IF NOT EXISTS ai_instructions TEXT NULL;
+ALTER TABLE ai_ad_campaigns ADD COLUMN IF NOT EXISTS priority INT NOT NULL DEFAULT 0;
 
 -- V36 Telegram HTTPS webhook automation. All tables are additive; existing V35 inventory and
 -- media are reused through inventory_import_items, vehicles and vehicle_media.

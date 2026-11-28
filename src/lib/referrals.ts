@@ -31,6 +31,8 @@ export type ResolvedReferral = {
   body?: string | null;
   sourceUrl?: string | null;
   advertisedPrice?: number | null;
+  campaignId?: number | null;
+  campaignInstructions?: string | null;
   candidates?: ReferralSummary[];
   hint?: ReferralHint | null;
 };
@@ -172,19 +174,23 @@ export async function resolveReferral(
 
     // B. The Facebook publisher recorded the real vehicle behind this post id.
     if (r.source_id) {
+      const activeAd = await activeAdVehicleForSource(r.source_id).catch(() => null);
+      const campaign = activeAd ? {
+        campaignId: Number(activeAd.id) || null,
+        campaignInstructions: String(activeAd.ai_instructions || activeAd.notes || '').trim().slice(0, 4000) || null,
+      } : {};
       const p = await one<any>(`SELECT vehicle_id FROM social_publish_log WHERE status='sent' AND external_id=? ORDER BY id DESC LIMIT 1`, [String(r.source_id)]).catch(() => null);
       if (p?.vehicle_id) {
         const ai = await aiCarById(Number(p.vehicle_id));
-        if (ai) return { vehicle: ai, aiEnabled: true, method: 'social_log', ...context };
+        if (ai) return { vehicle: ai, aiEnabled: true, method: 'social_log', ...context, ...campaign };
         const other = await vehicleSummary(Number(p.vehicle_id));
-        if (other) return { vehicle: other, aiEnabled: false, method: 'social_log', ...context };
+        if (other) return { vehicle: other, aiEnabled: false, method: 'social_log', ...context, ...campaign };
       }
-      const activeAd = await activeAdVehicleForSource(r.source_id).catch(() => null);
       if (activeAd?.vehicle_id) {
         const ai = await aiCarById(Number(activeAd.vehicle_id));
-        if (ai) return { vehicle: ai, aiEnabled: true, method: 'campaign', ...context };
+        if (ai) return { vehicle: ai, aiEnabled: true, method: 'campaign', ...context, ...campaign };
         const other = await vehicleSummary(Number(activeAd.vehicle_id));
-        if (other) return { vehicle: other, aiEnabled: false, method: 'campaign', ...context };
+        if (other) return { vehicle: other, aiEnabled: false, method: 'campaign', ...context, ...campaign };
       }
     }
 
@@ -288,6 +294,8 @@ export async function resolveForBurst(conv: { id: number; channel: string }, mes
     headline: res.headline || ref.headline || null,
     body: res.body || ref.body || null,
     sourceUrl: res.sourceUrl || ref.source_url || null,
+    campaignId: res.campaignId || null,
+    campaignInstructions: res.campaignInstructions || null,
   };
 }
 
