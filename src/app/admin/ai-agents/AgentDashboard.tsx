@@ -118,8 +118,9 @@ export default function AgentDashboard({ view }: { view: Role }) {
 
   const metric = data?.facts?.metrics || {};
   const isActive = (role: Role) => Boolean(Number(data?.settings?.find((item: any) => item.agent === role)?.enabled));
-  const runs = (data?.runs || []).filter((run: any) => run.agent === view);
-  const guidance = (data?.guidance || []).filter((item: any) => item.target === view || item.source === view);
+  // Supervisor is the highest AI workspace and must see every subordinate report and command.
+  const runs = (data?.runs || []).filter((run: any) => view === 'supervisor' || run.agent === view);
+  const guidance = (data?.guidance || []).filter((item: any) => view === 'supervisor' || item.target === view || item.source === view);
   const pending = guidance.filter((item: any) => item.status === 'pending');
   const countries = data?.customerCountries || [];
   const cards = view === 'work'

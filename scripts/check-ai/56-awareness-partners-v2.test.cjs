@@ -102,6 +102,8 @@ test('agent workspace is separate from AI training and has no Overview homepage'
   assert.doesNotMatch(shell,/label: 'AI Agent Control Center'/);
   assert.match(index,/redirect\('\/admin\/ai-agents\/supervisor'\)/);
   assert.doesNotMatch(dashboard,/['"]overview['"]|Overview/);
+  assert.match(dashboard,/view === 'supervisor' \|\| run\.agent === view/);
+  assert.match(dashboard,/view === 'supervisor' \|\| item\.target === view \|\| item\.source === view/);
   assert.match(dashboard,/Supervisor direct command \(activated immediately\)/);
   assert.match(dashboard,/Issue Supervisor command/);
 });
