@@ -38,6 +38,7 @@ export type SkyCollection = { title: string; href: string; link: string; items: 
 
 export type SkyCarsHomepageProps = {
   vehicles: SkyVehicle[];
+  highlights?: SkyVehicle[];
   /** Amazon-style cards: 2x2 real photos per collection (built from available inventory only). */
   collections?: SkyCollection[];
   reviews?: ApprovedCustomerReview[];
@@ -98,6 +99,7 @@ function VehicleRow({ title, href, items }: { title: string; href: string; items
 
 export default function SkyCarsHomepage({
   vehicles,
+  highlights = [],
   collections = [],
   reviews = [],
   heroImageUrl,
@@ -173,6 +175,10 @@ export default function SkyCarsHomepage({
 
       {collections.length ? <section className={styles.collections} aria-label="Browse the inventory">
         {collections.slice(0, 5).map((c) => <CollectionCard key={c.title} c={c} />)}
+      </section> : null}
+
+      {highlights.length ? <section className={styles.featured} aria-label="Today's daily highlights">
+        <VehicleRow title="Today's Highlights" href={inventoryUrl} items={highlights} />
       </section> : null}
 
       <section className={styles.featured}>

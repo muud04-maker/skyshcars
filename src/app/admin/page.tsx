@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { isAdmin } from '../../lib/admin';
-import { one, ping, dbConfigured } from '../../lib/db';
+import { one, rows, ping, dbConfigured } from '../../lib/db';
 import { whatsappConfigured, whatsappConfigSummary } from '../../lib/meta';
 import { facebookConfigured } from '../../lib/facebook';
 import { customerAccountsEnabled } from '../../lib/auth-providers';
@@ -74,6 +74,28 @@ async function systems() {
   return out;
 }
 
+async function customerDirectoryOverview() {
+  if (!dbConfigured()) return null;
+  try {
+    const [countries, recent, total] = await Promise.all([
+      rows<any>(`SELECT COALESCE(NULLIF(TRIM(country),''),'Unknown') country,COUNT(*) n
+        FROM customers GROUP BY COALESCE(NULLIF(TRIM(country),''),'Unknown')
+        ORDER BY n DESC,country ASC LIMIT 100`),
+      rows<any>(`SELECT c.id,c.full_name,c.phone,c.country,c.preferred_language,c.updated_at,
+          (SELECT GROUP_CONCAT(CONCAT(REPLACE(f.fact_key,'_',' '),': ',f.fact_value) ORDER BY f.fact_key SEPARATOR ' | ')
+            FROM customer_facts f WHERE f.customer_id=c.id AND f.active=1
+            AND f.fact_key IN ('preferred_category','preferred_brand','preferred_model','budget_max','destination_country','destination_port','purchase_intent')) wants
+        FROM customers c ORDER BY c.updated_at DESC,c.id DESC LIMIT 10`),
+      one<any>('SELECT COUNT(*) n FROM customers'),
+    ]);
+    return {
+      countries: countries.map(row => ({ country: String(row.country), n: Number(row.n) })),
+      recent: recent.map(row => ({ ...row, id: Number(row.id) })),
+      total: Number(total?.n || 0),
+    };
+  } catch { return null; }
+}
+
 function Tile({ label: l, value, href }: { label: string; value: number | string; href?: string }) {
   const inner = <><b>{value}</b><span>{l}</span></>;
   return href ? <a href={href} className="dashTile">{inner}</a> : <div className="dashTile">{inner}</div>;
@@ -81,7 +103,9 @@ function Tile({ label: l, value, href }: { label: string; value: number | string
 
 export default async function Admin() {
   if (!(await isAdmin())) redirect('/admin/login');
-  const [k, sys, cat] = await Promise.all([counts(), systems(), catalogCounts().catch(() => ({ aiCount: 0, availableCount: 0 }))]);
+  const [k, sys, cat, customerDirectory] = await Promise.all([
+    counts(), systems(), catalogCounts().catch(() => ({ aiCount: 0, availableCount: 0 })), customerDirectoryOverview(),
+  ]);
   return <AdminShell><main className="adminPage">
     <div className="adminTitle"><div><h1>Sky Cars Control Center</h1><p>Everything you need today: leads, chats, inventory, quotes and system status.</p></div>
       <div className={sys.every((s) => s.tone !== 'bad') ? 'livePill' : 'setupPill'}>{sys.every((s) => s.tone !== 'bad') ? 'ALL SYSTEMS OK' : 'CHECK SYSTEM STATUS'}</div></div>
@@ -125,12 +149,36 @@ export default async function Admin() {
       </div>
     </section>
 
+    <section className="dashGrid" style={{ marginTop: 12 }}>
+      <div className="card"><h3>Customers by country</h3>
+        {customerDirectory
+          ? <div className="dashTiles">
+              {customerDirectory.countries.slice(0, 12).map(item => <a className="dashTile" key={item.country} href={'/admin/ai-agents/work?filter=directory&country=' + encodeURIComponent(item.country)}>
+                <b>{item.n}</b><span>{item.country}</span>
+              </a>)}
+            </div>
+          : <p className="muted">Customer-country data is unavailable. Check the database connection.</p>}
+        <p className="muted">{customerDirectory ? `${customerDirectory.total.toLocaleString()} customers across ${customerDirectory.countries.length} recorded country value(s).` : ''} <a href="/admin/ai-agents/work?filter=directory">Open the complete customer list</a></p>
+      </div>
+      <div className="card"><h3>Customer list &amp; history</h3>
+        {customerDirectory?.recent.length
+          ? <div className="dashTiles">{customerDirectory.recent.map(customer => <a className="dashTile" key={customer.id} href={'/admin/ai-agents/work?customer=' + customer.id}>
+              <b style={{ fontSize: 16 }}>{customer.full_name || 'Customer #' + customer.id}</b>
+              <span>{customer.country || 'Country unknown'}{customer.wants ? ' · ' + customer.wants : ''}</span>
+            </a>)}</div>
+          : <p className="muted">{customerDirectory ? 'No customer records yet.' : 'Customer list unavailable.'}</p>}
+        <p className="muted">Open a customer to load the latest direct messages, complete recorded history, country, buying intent and notes. <a href="/admin/ai-agents/work?filter=directory">Customer candidates &amp; countries</a></p>
+      </div>
+    </section>
+
     <div className="card" style={{ marginTop: 12 }}><h3>Quick actions</h3>
       <div className="pager">
         <a className="btn-primary" href="/admin/analytics">Open Business Analytics</a>
         <a className="btn" href="/admin/vehicles/new">+ Add vehicle</a>
         <a className="miniBtn" href="/admin/whatsapp">Inbox</a>
         <a className="miniBtn" href="/admin/ai-catalog">AI Catalog</a>
+        <a className="miniBtn" href="/admin/ai-agents/supervisor">Supervisor AI</a>
+        <a className="miniBtn" href="/admin/ai-agents/work">Work Agent AI</a>
         <a className="miniBtn" href="/admin/imports">Inventory Review</a>
         <a className="miniBtn" href="/admin/quotes">Create quote</a>
         <a className="miniBtn" href="/admin/shipments">Create shipment</a>

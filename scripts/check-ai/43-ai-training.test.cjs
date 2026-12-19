@@ -11,12 +11,12 @@ const knowledge = read('src/lib/knowledge.ts');
 const training = read('src/lib/ai-training.ts');
 const ai = read('src/lib/ai.ts');
 
-test('admin sidebar contains exactly the seven requested main groups', () => {
+test('admin sidebar keeps all main groups and separates AI Agents from AI Training', () => {
   for (const label of [
     'Dashboard', 'Sales & Inventory', 'Shipping & Logistics', 'Communications',
-    'Automation & Publishing', 'AI Training & Commands', 'System & Settings',
+    'Automation & Publishing', 'AI Agents', 'AI Training & Commands', 'System & Settings',
   ]) assert.ok(shell.includes(`label: '${label}'`), label);
-  assert.equal((shell.match(/id: '[a-z]+', label:/g) || []).length, 7);
+  assert.equal((shell.match(/id: '[a-z-]+', label:/g) || []).length, 8);
 });
 
 test('every previous admin navigation feature remains reachable', () => {

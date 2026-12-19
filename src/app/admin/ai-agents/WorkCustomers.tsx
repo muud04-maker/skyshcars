@@ -5,18 +5,55 @@ import {CalendarClock,ChevronLeft,ChevronRight,MessageSquare,Search,UserRound,Pa
 const stamp=(v:any)=>v ? new Date(v).toLocaleString():'Not recorded';
 const value=(v:any)=>v===null||v===undefined||v===''?'Not recorded':String(v);
 const readable=(v:any)=>String(v||'').replaceAll('_',' ');
-export default function WorkCustomers({enabled,onChanged}:{enabled:boolean;onChanged:()=>void}){
-  const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState('next'),[page,setPage]=useState(1);
+export default function WorkCustomers({enabled,onChanged,countries=[]}:{enabled:boolean;onChanged:()=>void;countries?:{country:string;n:number;whatsapp?:number}[]}){
+  const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState('candidates'),[country,setCountry]=useState(''),[page,setPage]=useState(1);
   const [queue,setQueue]=useState<any>(null),[profile,setProfile]=useState<any>(null),[selected,setSelected]=useState<number|null>(null);
   const [error,setError]=useState(''),[busy,setBusy]=useState(''),[staffPlan,setStaffPlan]=useState('');
   const [messages,setMessages]=useState<any[]>([]),[nextMessage,setNextMessage]=useState<number|null>(null),[historyLoaded,setHistoryLoaded]=useState(false);
+  const [initialCustomer,setInitialCustomer]=useState(0);
   async function fetchData(params:Record<string,string>){
     const r=await fetch('/api/admin/ai-agents?'+new URLSearchParams(params),{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||'Unable to load data');return j;
   }
-  async function refreshQueue(){setQueue(await fetchData({view:'queue',q:search,filter,page:String(page)}))}
+  async function refreshQueue(){setQueue(await fetchData({view:'queue',q:search,filter,country,page:String(page)}))}
   async function refreshProfile(id:number){const p=await fetchData({view:'customer',id:String(id)});setProfile(p);setStaffPlan(p.controls?.staff_plan||'')}
-  useEffect(()=>{let alive=true;setQueue(null);fetchData({view:'queue',q:search,filter,page:String(page)}).then(x=>{if(alive)setQueue(x)}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[search,filter,page]);
-  async function open(id:number){setSelected(id);setProfile(null);setMessages([]);setNextMessage(null);setHistoryLoaded(false);setError('');setBusy('profile');try{await refreshProfile(id)}catch(e:any){setError(e.message)}finally{setBusy('')}}
+  useEffect(()=>{
+    const params=new URLSearchParams(window.location.search);
+    const wantedFilter=params.get('filter');
+    const wantedCountry=params.get('country');
+    const wantedCustomer=Number(params.get('customer')||0);
+    if(wantedFilter&&['candidates','eligible','due','upcoming','all','directory','paused','excluded'].includes(wantedFilter))setFilter(wantedFilter);
+    if(wantedCountry)setCountry(wantedCountry);
+    if(Number.isSafeInteger(wantedCustomer)&&wantedCustomer>0)setInitialCustomer(wantedCustomer);
+  },[]);
+  useEffect(()=>{let alive=true;setQueue(null);fetchData({view:'queue',q:search,filter,country,page:String(page)}).then(x=>{if(alive)setQueue(x)}).catch(e=>{if(alive)setError(e.message)});return()=>{alive=false}},[search,filter,country,page]);
+  // MySQL-only refresh: no AI request and no token cost.
+  useEffect(()=>{
+    const timer=window.setInterval(()=>{
+      if(document.visibilityState!=='visible'||busy)return;
+      fetchData({view:'queue',q:search,filter,country,page:String(page)}).then(setQueue).catch(()=>{});
+      if(selected)Promise.all([
+        fetchData({view:'customer',id:String(selected)}),
+        fetchData({view:'customer_messages',id:String(selected),before:'0'}),
+      ]).then(([nextProfile,latest])=>{
+        setProfile(nextProfile);
+        const fresh=latest.messages||[],freshIds=new Set(fresh.map((m:any)=>m.id));
+        setMessages(old=>[...fresh,...old.filter(m=>!freshIds.has(m.id))]);
+      }).catch(()=>{});
+    },20000);
+    return()=>window.clearInterval(timer);
+  },[search,filter,country,page,selected,busy]);
+  async function open(id:number){
+    setSelected(id);setProfile(null);setMessages([]);setNextMessage(null);setHistoryLoaded(false);setError('');setBusy('profile and history');
+    try{
+      const [nextProfile,history]=await Promise.all([
+        fetchData({view:'customer',id:String(id)}),
+        fetchData({view:'customer_messages',id:String(id),before:'0'}),
+      ]);
+      setProfile(nextProfile);setStaffPlan(nextProfile.controls?.staff_plan||'');
+      setMessages(history.messages||[]);setNextMessage(history.next||null);setHistoryLoaded(true);
+    }catch(e:any){setError(e.message)}finally{setBusy('')}
+  }
+  useEffect(()=>{if(initialCustomer)void open(initialCustomer)},[initialCustomer]);
   async function act(action:string,id:number,payload:any={},confirmation?:string){
     if(busy||confirmation&&!window.confirm(confirmation))return;
     setBusy(action);setError('');
@@ -27,24 +64,25 @@ export default function WorkCustomers({enabled,onChanged}:{enabled:boolean;onCha
     }catch(e:any){setError(e.message||'Action failed')}finally{setBusy('')}
   }
   async function loadMessages(){
-    if(!selected||busy)return;setBusy('customer history');setError('');
+    if(!selected||busy)return;setBusy('older customer history');setError('');
     try{const result=await fetchData({view:'customer_messages',id:String(selected),before:String(nextMessage||0)});setMessages(old=>[...old,...result.messages]);setNextMessage(result.next);setHistoryLoaded(true)}
     catch(e:any){setError(e.message)}finally{setBusy('')}
   }
   const d=profile?.detail,p=profile?.plan,c=profile?.controls;
   return <section className="agentPanel workCustomers">
-    <div className="agentSectionHead"><div><h2><CalendarClock size={20}/> Customer planning & next contact</h2><p>One row per customer, ordered by earliest eligible contact time. Plans can be prepared before day seven; actual outreach remains restricted.</p></div><button className="agentButton secondary" disabled={!!busy} onClick={()=>void refreshQueue().catch(e=>setError(e.message))}>Refresh queue</button></div>
+    <div className="agentSectionHead"><div><h2><CalendarClock size={20}/> Customer candidates, countries & history</h2><p>The candidate list includes every active customer with a visible reason when contact is currently restricted. Opening a profile immediately loads the latest messages; MySQL-only updates run every 20 seconds when this page is visible.</p></div><button className="agentButton secondary" disabled={!!busy} onClick={()=>void refreshQueue().catch(e=>setError(e.message))}>Refresh list</button></div>
     {error&&<p className="agentAlert error" role="alert">{error}</p>}
     {busy&&<p className="agentAlert" role="status">Working… {readable(busy)}</p>}
     <form className="workFilters" onSubmit={e=>{e.preventDefault();setPage(1);setSearch(query)}}>
-      <label>Search customers<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, phone or customer ID"/></label><button className="agentButton" type="submit"><Search size={15}/> Search</button>
-      <label>Show<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(1)}}><option value="next">Next candidates</option><option value="due">Due now</option><option value="upcoming">Upcoming (before day 7)</option><option value="all">All WhatsApp customers</option><option value="directory">All customers · every channel</option><option value="paused">Paused</option><option value="excluded">Removed from queue</option></select></label>
+      <label>Search customers<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, phone, country or customer ID"/></label><button className="agentButton" type="submit"><Search size={15}/> Search</button>
+      <label>Customer country<select value={country} onChange={e=>{setCountry(e.target.value);setPage(1)}}><option value="">All countries</option>{countries.map(item=><option key={item.country} value={item.country}>{item.country} ({item.n})</option>)}</select></label>
+      <label>Show<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(1)}}><option value="candidates">Customer candidates</option><option value="eligible">Contact-eligible</option><option value="due">Due now</option><option value="upcoming">Upcoming eligible</option><option value="all">All WhatsApp customers</option><option value="directory">All channels directory</option><option value="paused">Paused</option><option value="excluded">Removed from queue</option></select></label>
     </form>
     <div className="agentTableWrap"><table className="agentTable"><thead><tr><th>Customer</th><th>Next contact</th><th>Proposed message</th><th>Contact status</th><th>Controls</th></tr></thead><tbody>
-      {queue?.list.map((r:any)=><tr key={r.customer_id}><td><button className="workLink" disabled={!!busy} onClick={()=>void open(r.customer_id)}>{r.full_name||'Customer #'+r.customer_id}</button><small>{r.phone} · {r.country||'Country unknown'} · {r.language||'Language unknown'}</small></td>
-      <td><b>{r.block?'On hold':r.next&&r.next<=r.now?'Due now':stamp(r.next)}</b><small>Earliest: {stamp(r.next)}<br/>Last contact: {stamp(r.last_activity)}</small></td>
-      <td>{r.kind==='review'?'Review request':'Follow-up'}<small>{r.status==='profile'?'Select Profile to see contact eligibility.':r.template||'No approved template configured'}</small></td>
-      <td><span className={'agentState '+(r.block?'off':'on')}>{r.block?'Blocked / paused':readable(r.status)}</span><small>{r.block||'Rechecked before sending'}</small></td>
+      {queue?.list.map((r:any)=><tr key={r.customer_id}><td><button className="workLink" disabled={!!busy} onClick={()=>void open(r.customer_id)}>{r.full_name||'Customer #'+r.customer_id}</button><small>{r.phone||'No phone'} · {r.country||'Country unknown'} · {r.language||'Language unknown'}</small>{r.last_message&&<small>Latest message: {String(r.last_message).slice(0,130)}</small>}</td>
+      <td><b>{r.status==='profile'?'History available':r.block?'On hold':r.next&&r.next<=r.now?'Due now':stamp(r.next)}</b><small>Earliest: {r.status==='profile'?'Not scheduled':stamp(r.next)}<br/>Last contact: {stamp(r.last_activity)}</small></td>
+      <td>{r.kind==='review'?'Review request':'Follow-up'}<small>{r.status==='profile'?'Open the profile for complete history.':r.template||'No approved template configured'}</small></td>
+      <td><span className={'agentState '+(r.status==='profile'?'on':r.block?'off':'on')}>{r.status==='profile'?readable(r.state):r.block?'Blocked / paused':readable(r.status)}</span><small>{r.status==='profile'?'Country, buying intent and contact permission are shown in the profile.':r.block||'Rechecked before sending'}</small></td>
       <td><div className="agentActions"><button className="agentButton secondary" disabled={!!busy} onClick={()=>void open(r.customer_id)}><UserRound size={14}/> Profile</button>
       {r.status==='unplanned'&&!r.block&&<button className="agentButton secondary" disabled={!!busy||!enabled} onClick={()=>void act('prepare_customer',r.customer_id)}>Prepare</button>}
       {r.state==='active'?<><button className="agentButton secondary" disabled={!!busy} onClick={()=>void act('contact_state',r.customer_id,{state:'paused'},'Pause all Work Agent contact for this customer? Current drafts and approvals will be cancelled.') }><Pause size={14}/> Pause</button><button className="agentButton secondary" disabled={!!busy} onClick={()=>void act('contact_state',r.customer_id,{state:'excluded'},'Remove from the candidate queue? The customer history will be preserved.') }><Trash2 size={14}/> Remove</button></>:<button className="agentButton secondary" disabled={!!busy} onClick={()=>void act('contact_state',r.customer_id,{state:'active'},'Resume Work Agent planning? Any restored drafts require new approval.') }><Play size={14}/> Resume</button>}</div></td></tr>)}
@@ -67,8 +105,8 @@ export default function WorkCustomers({enabled,onChanged}:{enabled:boolean;onCha
       <details><summary>Recorded notes and vehicles discussed</summary><p>{d.customer.notes||'No customer note recorded.'}</p><div className="workTimeline">{d.notes.map((n:any,i:number)=><article key={i}><b>Staff note</b><small>{stamp(n.created_at)} · {n.created_by||'Staff'}</small><p>{n.note||n.body||n.text||'Note details unavailable'}</p></article>)}</div><ul>{d.vehicles_discussed.map((v:any,i:number)=><li key={i}>{[v.model_year,v.brand,v.model,v.stock_no].filter(Boolean).join(' · ')}</li>)}</ul></details>
       <details><summary>Quotes and shipments</summary><div className="agentTableWrap"><table className="agentTable"><thead><tr><th>Quote</th><th>Stock</th><th>Total USD</th><th>Status</th></tr></thead><tbody>{d.quotes.map((q:any)=><tr key={q.id}><td>{q.reference}</td><td>{q.stock_no||'—'}</td><td>{value(q.quoted_total_usd)}</td><td>{q.status}</td></tr>)}</tbody></table></div>
       <p>{profile.shipments===null?'Shipment records unavailable.':profile.shipments.length?profile.shipments.map((s:any)=>s.tracking_reference+' · '+readable(s.current_status)+' · ETA '+value(s.eta)).join('\n'):'No recorded shipments.'}</p></details>
-      <details><summary>All direct chat messages (paginated)</summary><p>Read the original customer, Sales AI and staff messages from all direct channels.</p><div className="workTimeline">{messages.map((m:any)=><article key={m.id}><b>{m.sender} · {m.direction}</b><small>{stamp(m.created_at)} · {m.channel} · {m.delivery_status||'No delivery status'}</small><p>{m.body||'['+m.message_type+']'}</p></article>)}</div>{(!historyLoaded||nextMessage)&&<button className="agentButton secondary" disabled={!!busy} onClick={()=>void loadMessages()}>{historyLoaded?'Load older messages':'Load full chat history'}</button>}{historyLoaded&&!nextMessage&&<p>End of recorded direct messages.</p>}</details>
-      <details><summary>Recent unified customer timeline ({profile.timeline.length} events, up to 200)</summary><p>Includes customer, AI and staff interactions, notes and system events. <a href="/admin/customer-history">Open the original Customer History workspace</a> for further inspection.</p><div className="workTimeline">{profile.timeline.map((e:any,i:number)=><article key={i}><b>{e.title||e.kind}</b><small>{stamp(e.at)} · {e.channel||e.kind} · {e.sender||''}</small>{e.body&&<p>{e.body}</p>}</article>)}</div></details>
+      <details open><summary>Direct customer, Sales AI and staff chat history ({messages.length} newest messages loaded)</summary><p>The latest messages load automatically from MySQL when this profile opens. Use the button to page farther back through the full recorded history.</p><div className="workTimeline">{messages.map((m:any)=><article key={m.id}><b>{m.sender} · {m.direction}</b><small>{stamp(m.created_at)} · {m.channel} · {m.delivery_status||'No delivery status'}</small><p>{m.body||'['+m.message_type+']'}</p></article>)}</div>{(!historyLoaded||nextMessage)&&<button className="agentButton secondary" disabled={!!busy} onClick={()=>void loadMessages()}>{historyLoaded?'Load older messages':'Loading chat history'}</button>}{historyLoaded&&!nextMessage&&<p>End of recorded direct messages.</p>}</details>
+      <details open><summary>Unified customer history ({profile.timeline.length} recent events, newest first)</summary><p>Includes customer, AI and staff interactions, notes and system events. <a href={'/admin/customer-history?customer='+selected}>Open the original Customer History workspace</a> for further inspection.</p><div className="workTimeline">{profile.timeline.map((e:any,i:number)=><article key={i}><b>{e.title||e.kind}</b><small>{stamp(e.at)} · {e.channel||e.kind} · {e.sender||''}</small>{e.body&&<p>{e.body}</p>}</article>)}</div></details>
     </>}
     </section>}
   </section>

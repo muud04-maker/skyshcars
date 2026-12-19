@@ -1,6 +1,7 @@
 // Owner/admin-only control plane for Supervisor, Work and Sales agent workspaces.
 import { getAdminSession } from '../../../../lib/admin';
-import { ensureAgentControl, controlDashboard, setEnabled, runAgent, createGuidance, reviewGuidance, scanFollowups, approveFollowup, cancelFollowup, sendApprovedFollowup,workCustomerQueue,workCustomerDetail,setCustomerContact,saveCustomerPlan,analyzeWorkCustomer,setWorkPolicy,revokeCoaching,reconcileWorkDelivery,prepareCustomerFollowup,syncCoaching,snapshot,supervisorSafetyCheck,workCustomerMessages,revokeWorkKnowledge } from '../../../../lib/agent-control';
+import { ensureAgentControl, controlDashboard, setEnabled, runAgent, createGuidance, reviewGuidance, updateGuidance, escalateGuidance, scanFollowups, approveFollowup, cancelFollowup, sendApprovedFollowup,workCustomerQueue,workCustomerDetail,setCustomerContact,saveCustomerPlan,analyzeWorkCustomer,setWorkPolicy,revokeCoaching,reconcileWorkDelivery,prepareCustomerFollowup,syncCoaching,snapshot,supervisorSafetyCheck,workCustomerMessages,revokeWorkKnowledge,updateWorkKnowledge } from '../../../../lib/agent-control';
+import { homepageHighlightCandidates,setHomepageHighlight } from '../../../../lib/homepage-highlights';
 import { isAgent } from '../../../../lib/agent-control-rules';
 
 export const dynamic='force-dynamic';
@@ -14,7 +15,8 @@ export async function GET(req:Request) {
   if (!await authorized()) return json({error:'Owner or administrator access required'},403);
   try {
     const q=new URL(req.url).searchParams;
-    if(q.get('view')==='queue')return json(await workCustomerQueue(q.get('q')||'',Number(q.get('page')),q.get('filter')||'next'));
+    if(q.get('view')==='queue')return json(await workCustomerQueue(q.get('q')||'',Number(q.get('page')),q.get('filter')||'candidates',q.get('country')||''));
+    if(q.get('view')==='highlights')return json(await homepageHighlightCandidates(q.get('q')||'',Number(q.get('page')),Number(q.get('limit')||20),q.get('category')||''));
     if(q.get('view')==='customer_messages'){const id=Number(q.get('id'));if(!Number.isSafeInteger(id)||id<1)return json({error:'Invalid customer'},400);return json(await workCustomerMessages(id,Number(q.get('before'))));}
     if(q.get('view')==='customer'){
       const id=Number(q.get('id'));if(!Number.isSafeInteger(id)||id<1)return json({error:'Invalid customer'},400);
@@ -44,10 +46,19 @@ export async function POST(req: Request) {
         return json({ok:true,id:await runAgent(b.agent,String(b.question||''),actor)});
       case 'command':
         if (!isAgent(b.target)) throw new Error('Invalid target');
-        return json({ok:true,id:await createGuidance('owner',b.target,String(b.body||''),'Human administrator command',actor,true)});
+        {
+          const source=b.source==='supervisor'?'supervisor':'owner';
+          return json({ok:true,id:await createGuidance(source,b.target,String(b.body||''),source==='supervisor'?'Supervisor AI command issued by administrator':'Human administrator command',actor,true)});
+        }
       case 'review':
         if (!Number.isSafeInteger(id) || id<1 || !['active','rejected','revoked'].includes(b.status)) throw new Error('Invalid decision');
         await reviewGuidance(id,b.status,actor); break;
+      case 'update_guidance':
+        if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid guidance');
+        await updateGuidance(id,String(b.body||''),actor);break;
+      case 'report_guidance':
+        if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid guidance');
+        return json({ok:true,id:await escalateGuidance(id,String(b.body||''),actor)});
       case 'contact_state':
         if (!Number.isSafeInteger(id)||id<1||!['active','paused','excluded'].includes(b.state))throw new Error('Invalid customer control');
         await setCustomerContact(id,b.state,actor);break;
@@ -69,6 +80,13 @@ export async function POST(req: Request) {
       case 'revoke_knowledge_link':
         if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid knowledge link');
         await revokeWorkKnowledge(id,actor);break;
+      case 'update_knowledge_link':
+        if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid knowledge link');
+        return json({ok:true,...await updateWorkKnowledge(id,actor)});
+      case 'highlight_add':
+      case 'highlight_remove':
+        if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid vehicle');
+        return json(await setHomepageHighlight(id,b.action==='highlight_add',actor));
       case 'revoke_coaching':
         await revokeCoaching(String(b.code||''),actor);break;
       case 'reconcile_delivery':

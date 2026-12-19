@@ -103,6 +103,7 @@ export type VehicleQuery = {
   transmission?: string; engine?: string;
   minPrice?: number; maxPrice?: number; minYear?: number; maxYear?: number; minMileage?: number; maxMileage?: number;
   stock?: string; sort?: string; onlyAvailable?: boolean; createdWithinDays?: number;
+  ids?: number[];
   /** Public stock view: available (default, unchanged), sold, or all sellable incl. sold. */
   stockStatus?: 'available' | 'sold' | 'all';
   offset?: number;
@@ -119,6 +120,10 @@ function buildWhere(opts: VehicleQuery) {
   const args: any[] = []; let where = `${publicStatusCondition(opts.stockStatus, 'v')} AND ${NOT_PENDING_GROUP}`;
   where += ` AND NOT (v.category='motorcycle' AND (TRIM(COALESCE(v.brand,''))='' OR TRIM(COALESCE(v.model,''))=''))`;
   if (opts.category) { where += ' AND v.category=?'; args.push(opts.category); }
+  if (opts.ids?.length) {
+    const ids=[...new Set(opts.ids.map(Number).filter(id=>Number.isSafeInteger(id)&&id>0))].slice(0,20);
+    if (ids.length) { where += ` AND v.id IN (${ids.map(()=>'?').join(',')})`; args.push(...ids); }
+  }
   if (opts.brand) {
     where += ' AND (LOWER(TRIM(v.brand))=? OR LOWER(TRIM(v.brand)) LIKE ?)';
     const brand = String(opts.brand).trim().toLowerCase();

@@ -29,9 +29,11 @@ const REQUIRED: { table: string; columns: string[]; ensure: () => Promise<any> }
   { table: 'customers', columns: ['assigned_staff', 'sales_status', 'follow_up_status', 'follow_up_at'], ensure: async () => (await import('./customer-context')).ensureCustomerContextSchema() },
   { table: 'skycars_partners', columns: ['name','partner_type','phone','whatsapp','country','service_countries','categories','share_contact','active'], ensure: async () => (await import('./partners')).ensurePartnerSchema() },
   { table: 'agent_control_settings', columns: ['agent','enabled','updated_by'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
+  { table: 'agent_control_guidance', columns: ['source','target','body','status','kind','summary','updated_by'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
   { table: 'agent_control_followups', columns: ['conversation_id','customer_id','recipient','anchor_id','kind','status','template_hash'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
   { table: 'agent_work_customer_controls', columns: ['customer_id','contact_state','staff_plan','ai_plan'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
   { table: 'agent_work_policy', columns: ['auto_coaching','auto_dispatch','supervisor_hold'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
+  { table: 'homepage_daily_highlights', columns: ['vehicle_id','selected_by','created_at'], ensure: async () => (await import('./homepage-highlights')).ensureHomepageHighlightsSchema() },
 ];
 
 /** Run every schema promise and verify the real columns. Never throws: returns a per-table verdict. */

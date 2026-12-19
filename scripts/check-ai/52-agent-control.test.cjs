@@ -61,9 +61,14 @@ test('send is claimed atomically and uses static approved template',()=>{
   assert.match(s,/type:'template'/);
   assert.match(s,/Unknown send outcome; do not retry/);
 });
-test('guidance is not active by default and existing model reads approved guidance',()=>{
+test('Work proposals stay pending while Supervisor directives activate immediately',()=>{
   const s=read('src/lib/agent-control.ts');
-  assert.match(s,/activate\?'active':'pending'/);
+  assert.match(s,/const activeNow = activate \|\| source === 'supervisor'/);
+  assert.match(s,/activeNow\?'active':'pending'/);
   assert.match(s,/WHERE target=\? AND status='active'/);
+  assert.match(s,/agent === 'work' && on && !await enabled\('supervisor'\)/);
+  assert.match(s,/agent === 'supervisor' && !on && await enabled\('work'\)/);
+  assert.match(s,/export async function updateGuidance/);
+  assert.match(s,/export async function escalateGuidance/);
   assert.match(read('src/lib/ai.ts'),/activeAgentGuidance\('sales'\)/);
 });

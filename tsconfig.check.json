@@ -31,6 +31,7 @@
     "src/lib/visitor-analytics.ts",
     "src/lib/conversation-awareness.ts",
     "src/lib/media-ai.ts",
+    "src/lib/homepage-highlights.ts",
     "src/lib/agent-control-rules.ts",
     "src/lib/agent-control.ts",
     "src/lib/partners.ts"

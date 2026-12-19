@@ -67,13 +67,19 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    id: 'ai-agents', label: 'AI Agents', icon: ShieldCheck, links: [
+      { href: '/admin/ai-agents/supervisor', label: 'Supervisor AI', icon: ShieldCheck },
+      { href: '/admin/ai-agents/work', label: 'Work Agent AI', icon: BrainCircuit },
+      { href: '/admin/ai-agents/sales', label: 'Sales AI', icon: MessagesSquare },
+      { href: '/admin/agent-health', label: 'AI Agent Health', icon: Activity },
+    ],
+  },
+  {
     id: 'ai', label: 'AI Training & Commands', icon: BrainCircuit, links: [
-      { href: '/admin/ai-agents', label: 'AI Agent Control Center', icon: BrainCircuit },
       { href: '/admin/ai-training', label: 'Training & Commands', icon: BrainCircuit },
       { href: '/admin/ai-learning', label: 'AI Learning', icon: BookOpenCheck },
       { href: '/admin/knowledge', label: 'Sales Knowledge', icon: BookOpenCheck },
       { href: '/admin/ai-test', label: 'Test the AI', icon: FlaskConical },
-      { href: '/admin/agent-health', label: 'AI Agent Health', icon: Activity },
       { href: '/admin/photo-check', label: 'Photo Check', icon: ImageIcon },
     ],
   },

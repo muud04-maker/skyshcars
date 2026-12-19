@@ -17,7 +17,7 @@ import { notesForCustomer } from './staff-notes';
 
 export type CustomerFilters = {
   q?: string; channel?: string; category?: string; needsReply?: boolean;
-  handled?: 'ai' | 'staff' | ''; from?: string; to?: string; page?: number; limit?: number;
+  handled?: 'ai' | 'staff' | ''; country?: string; from?: string; to?: string; page?: number; limit?: number;
   sort?: string;
 };
 
@@ -69,6 +69,13 @@ export async function customerList(f: CustomerFilters = {}) {
     w.push(`EXISTS (SELECT 1 FROM conversation_state s3 JOIN vehicles v4 ON v4.id=s3.current_vehicle_id
       JOIN conversations c6 ON c6.id=s3.conversation_id WHERE c6.customer_id=cu.id AND v4.category=?)`);
     a.push(category);
+  }
+  const country = String(f.country || '').trim();
+  if (country === 'Unknown') {
+    w.push("TRIM(COALESCE(cu.country,''))=''");
+  } else if (country) {
+    w.push("LOWER(TRIM(COALESCE(cu.country,'')))=?");
+    a.push(country.toLowerCase());
   }
   const latest = `(SELECT c3.id FROM conversations c3 WHERE c3.customer_id=cu.id ORDER BY COALESCE(c3.last_message_at,c3.created_at) DESC, c3.id DESC LIMIT 1)`;
   if (f.needsReply) {

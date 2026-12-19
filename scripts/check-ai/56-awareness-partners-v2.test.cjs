@@ -91,3 +91,69 @@ test('homepage exposes real machinery and vehicle extraction recognizes machiner
   assert.match(form,/String\(draft\.price_currency \|\| ''\)\.toUpperCase\(\) === 'USD'/);
   assert.match(extractor,/excavator/);
 });
+
+test('agent workspace is separate from AI training and has no Overview homepage',()=>{
+  const shell=read('src/app/admin/_components/AdminShell.tsx');
+  const index=read('src/app/admin/ai-agents/page.tsx');
+  const dashboard=read('src/app/admin/ai-agents/AgentDashboard.tsx');
+  assert.match(shell,/id: 'ai-agents', label: 'AI Agents'/);
+  assert.match(shell,/\/admin\/ai-agents\/supervisor/);
+  assert.match(shell,/\/admin\/ai-agents\/work/);
+  assert.doesNotMatch(shell,/label: 'AI Agent Control Center'/);
+  assert.match(index,/redirect\('\/admin\/ai-agents\/supervisor'\)/);
+  assert.doesNotMatch(dashboard,/['"]overview['"]|Overview/);
+  assert.match(dashboard,/Supervisor direct command \(activated immediately\)/);
+  assert.match(dashboard,/Issue Supervisor command/);
+});
+
+test('commands can be updated or reported upward, and verified knowledge can be refreshed',()=>{
+  const agent=read('src/lib/agent-control.ts');
+  const route=read('src/app/api/admin/ai-agents/route.ts');
+  const dashboard=read('src/app/admin/ai-agents/AgentDashboard.tsx');
+  assert.match(agent,/export async function updateGuidance/);
+  assert.match(agent,/export async function escalateGuidance/);
+  assert.match(agent,/export async function updateWorkKnowledge/);
+  assert.match(agent,/status,kind,summary/);
+  assert.match(agent,/activeNow\?'active':'pending'/);
+  assert.match(route,/case 'update_guidance'/);
+  assert.match(route,/case 'report_guidance'/);
+  assert.match(route,/case 'update_knowledge_link'/);
+  assert.match(dashboard,/COMMAND_KINDS/);
+  assert.match(dashboard,/Report to \{item\.source === 'supervisor' \? 'Human Admin' : 'Supervisor'\}/);
+  assert.match(dashboard,/Update from approved source/);
+});
+
+test('Work customer list defaults to candidates, filters by country and auto-loads history',()=>{
+  const queue=read('src/app/admin/ai-agents/WorkCustomers.tsx');
+  const admin=read('src/app/admin/page.tsx');
+  const agent=read('src/lib/agent-control.ts');
+  assert.match(queue,/useState\('candidates'\)/);
+  assert.match(queue,/Customer country/);
+  assert.match(queue,/view:'customer_messages'/);
+  assert.match(queue,/Promise\.all\(\[[\s\S]*customer_messages/);
+  assert.match(queue,/window\.setInterval/);
+  assert.match(queue,/Latest message:/);
+  assert.match(agent,/customerCountries/);
+  assert.match(agent,/filters:Record<string,string>=\{\s*candidates/);
+  assert.match(admin,/Customers by country/);
+  assert.match(admin,/Customer list &amp; history/);
+});
+
+test('daily homepage highlights rotate without AI calls and include cars, motorcycles and machinery',()=>{
+  const highlights=read('src/lib/homepage-highlights.ts');
+  const home=read('src/app/page.tsx');
+  const renderer=read('src/components/sky-cars-homepage/SkyCarsHomepage.tsx');
+  const route=read('src/app/api/admin/ai-agents/route.ts');
+  assert.match(highlights,/homepage_daily_highlights/);
+  assert.match(highlights,/v\.category IN \('car','motorcycle','machinery'\)/);
+  assert.match(highlights,/rotateDailyHighlights/);
+  assert.match(highlights,/exactPhotoSql/);
+  assert.match(home,/homepageDailyHighlightIds\(3\)/);
+  assert.match(home,/highlights=\{highlights\}/);
+  assert.match(renderer,/Today's Highlights/);
+  assert.match(route,/case 'highlight_add'/);
+  const h=load('homepage-highlights.js');
+  assert.deepEqual(h.rotateDailyHighlights([1,2,3],0,3),[1,2,3]);
+  assert.deepEqual(h.rotateDailyHighlights([1,2,3],86400000,3),[2,3,1]);
+  assert.deepEqual(h.rotateDailyHighlights([1,2,3,4],86400000,3),[2,3,4]);
+});

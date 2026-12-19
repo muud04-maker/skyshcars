@@ -1,5 +1,6 @@
 import { getVehicles } from '../lib/vehicles';
 import { WA_NUMBER, waLink, vehicleTitle } from '../lib/site';
+import { homepageDailyHighlightIds } from '../lib/homepage-highlights';
 import SkyCarsHomepage, {
   type SkyCarsHomepageProps,
   type SkyVehicle,
@@ -47,6 +48,10 @@ function mapVehicle(vehicle: any, category: SkyVehicle['category']): SkyVehicle 
   };
 }
 
+function skyCategory(category: string): SkyVehicle['category'] {
+  return category === 'motorcycle' ? 'Motorcycles' : category === 'machinery' ? 'Machinery' : 'Cars';
+}
+
 function uniqueTitles(vehicles: SkyVehicle[]) {
   const seen = new Set<string>();
   return vehicles.filter((vehicle) => {
@@ -62,11 +67,15 @@ function uniqueTitles(vehicles: SkyVehicle[]) {
 }
 
 export default async function Home() {
-  const [carRows, motorcycleRows, machineryRows] = await Promise.all([
+  const [carRows, motorcycleRows, machineryRows, highlightIds] = await Promise.all([
     getVehicles({ category: 'car', limit: 60, onlyAvailable: true, sort: 'created_desc' }).catch(() => [] as any[]),
     getVehicles({ category: 'motorcycle', limit: 60, onlyAvailable: true, sort: 'created_desc' }).catch(() => [] as any[]),
     getVehicles({ category: 'machinery', limit: 30, onlyAvailable: true, sort: 'created_desc' }).catch(() => [] as any[]),
+    homepageDailyHighlightIds(3).catch(() => [] as number[]),
   ]);
+  const highlightRows = highlightIds.length
+    ? await getVehicles({ ids: highlightIds, limit: 10, onlyAvailable: true }).catch(() => [] as any[])
+    : [];
 
   /*
     Amazon-style collection cards: each one is a 2x2 grid of REAL photo-backed, priced units from the
@@ -92,6 +101,11 @@ export default async function Home() {
   const cars = uniqueTitles(carRows.map((vehicle: any) => mapVehicle(vehicle, 'Cars')).filter(Boolean) as SkyVehicle[]).slice(0, 5);
   const motorcycles = uniqueTitles(motorcycleRows.map((vehicle: any) => mapVehicle(vehicle, 'Motorcycles')).filter(Boolean) as SkyVehicle[]).slice(0, 5);
   const machinery = uniqueTitles(machineryRows.map((vehicle: any) => mapVehicle(vehicle, 'Machinery')).filter(Boolean) as SkyVehicle[]).slice(0, 5);
+  const rawById = new Map<number, any>([...carRows, ...motorcycleRows, ...machineryRows, ...highlightRows].map((vehicle: any): [number, any] => [Number(vehicle.id), vehicle]));
+  const highlights = highlightIds
+    .map(id => rawById.get(Number(id)))
+    .map((vehicle: any) => vehicle ? mapVehicle(vehicle, skyCategory(String(vehicle.category || 'car'))) : null)
+    .filter(Boolean) as SkyVehicle[];
   const vehicles = [...cars, ...motorcycles, ...machinery];
   const hero = cars[1] || cars[0] || machinery[0] || motorcycles[0];
   const urls: NonNullable<SkyCarsHomepageProps['urls']> = {
@@ -109,6 +123,7 @@ export default async function Home() {
 
   return <SkyCarsHomepage
     vehicles={vehicles}
+    highlights={highlights}
     collections={collections}
     reviews={[]}
     heroImageUrl={hero?.imageUrl}
