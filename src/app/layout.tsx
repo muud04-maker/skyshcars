@@ -11,6 +11,7 @@ import SiteNav,{PUBLIC_LINKS} from '../components/SiteNav';
 import WhatsAppGroupBanner from '../components/WhatsAppGroupBanner';
 import WhySkyCars from '../components/WhySkyCars';
 import VisitorTracker from '../components/VisitorTracker';
+import WebsiteChat from '../components/WebsiteChat';
 import { Suspense } from 'react';
 
 const display=Space_Grotesk({subsets:['latin'],display:'swap',variable:'--font-space-grotesk'});
@@ -68,5 +69,5 @@ export default function RootLayout({children}:{children:React.ReactNode}){
     </footer>
     <a className="floatingWa" href={waLink('Hello Sky Cars, I would like help choosing a vehicle.')} target="_blank" rel="noreferrer" aria-label="Chat with Sky Cars on WhatsApp">WhatsApp</a>
   </>;
-  return <html lang="en" className={`${display.variable} ${body.variable}`}><body><SiteChrome before={before} after={after} banner={<WhatsAppGroupBanner/>}>{children}<Suspense fallback={null}><VisitorTracker/></Suspense></SiteChrome></body></html>;
+  return <html lang="en" className={`${display.variable} ${body.variable}`}><body><SiteChrome before={before} after={after} banner={<WhatsAppGroupBanner/>} chat={<WebsiteChat/>}>{children}<Suspense fallback={null}><VisitorTracker/></Suspense></SiteChrome></body></html>;
 }

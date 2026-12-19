@@ -132,6 +132,13 @@ export function countryFromHeaders(headers: Headers): CountryGeo {
   return { code: null, name: null, source: 'unknown' };
 }
 
+/** Trusted hosting/CDN country first; otherwise one cached IP lookup. No raw IP is persisted. */
+export async function countryForRequest(req: Request): Promise<CountryGeo> {
+  const fromHeaders = countryFromHeaders(req.headers);
+  if (fromHeaders.code || fromHeaders.name) return fromHeaders;
+  return lookupCountry(requestIp(req.headers));
+}
+
 function requestIp(headers: Headers) {
   const forwarded = headers.get('x-forwarded-for');
   return clean(

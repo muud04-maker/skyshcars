@@ -22,7 +22,7 @@ export function actionableInbound(alias: string) {
 
 const LIST_SELECT = `
   co.id, co.channel, co.external_user_id, co.mode, co.last_message_at, co.archived_at,
-  c.full_name, c.phone,
+  c.full_name, c.phone, c.country, q.score priority_score, q.label priority_label,
   (SELECT body FROM messages m WHERE m.conversation_id=co.id ORDER BY m.id DESC LIMIT 1) preview,
   CASE WHEN (SELECT COALESCE(MAX(m1.id),0) FROM messages m1 WHERE m1.conversation_id=co.id AND m1.sender='customer' AND m1.direction='inbound' AND ${actionableInbound('m1')})
          > (SELECT COALESCE(MAX(m2.id),0) FROM messages m2 WHERE m2.conversation_id=co.id AND m2.sender IN ('ai','human') AND m2.direction='outbound')
@@ -46,6 +46,7 @@ export async function listConversations(limit = INBOX_LIMIT, opts: { archived?: 
   await ensureConversationState().catch(() => {});
   // The task flags below need the table; create it on demand (idempotent).
   try { const t = await import('./staff-tasks'); await t.ensureStaffTasksSchema(); } catch { /* filters just won't match */ }
+  try { const q = await import('./customer-qualification'); await q.ensureCustomerQualificationSchema(); } catch { /* priority sorting falls back to newest */ }
   const cap = Math.max(1, Math.min(1000, Number(limit) || INBOX_LIMIT));
   const arch = opts.archived ? 'co.archived_at IS NOT NULL' : 'co.archived_at IS NULL';
   const query = String(opts.query || '').trim().toLowerCase();
@@ -60,8 +61,9 @@ export async function listConversations(limit = INBOX_LIMIT, opts: { archived?: 
       FROM conversations co
       LEFT JOIN customers c ON c.id=co.customer_id
       LEFT JOIN conversation_state s ON s.conversation_id=co.id
+      LEFT JOIN customer_qualifications q ON q.customer_id=co.customer_id
       WHERE ${arch}${search}
-      ORDER BY co.last_message_at DESC, co.id DESC LIMIT ${cap}`, args);
+      ORDER BY needs_reply DESC,priority_score IS NULL,priority_score DESC,co.last_message_at DESC,co.id DESC LIMIT ${cap}`, args);
     return list.map(normRow);
   } catch {
     const list = await rows<any>(`SELECT co.id, co.channel, co.external_user_id, co.mode, co.last_message_at, c.full_name, c.phone,

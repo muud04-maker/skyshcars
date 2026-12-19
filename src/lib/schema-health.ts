@@ -27,12 +27,16 @@ const REQUIRED: { table: string; columns: string[]; ensure: () => Promise<any> }
   { table: 'website_visitor_sessions', columns: ['visitor_hash', 'session_hash', 'country_code', 'intent', 'page_views', 'last_seen'], ensure: async () => (await import('./visitor-analytics')).ensureVisitorAnalyticsSchema() },
   { table: 'website_visitor_events', columns: ['visitor_session_id', 'path', 'intent', 'event_type', 'created_at'], ensure: async () => (await import('./visitor-analytics')).ensureVisitorAnalyticsSchema() },
   { table: 'customers', columns: ['assigned_staff', 'sales_status', 'follow_up_status', 'follow_up_at'], ensure: async () => (await import('./customer-context')).ensureCustomerContextSchema() },
+  { table: 'customers', columns: ['country_source', 'country_confidence'], ensure: async () => (await import('./customer-location')).ensureCustomerLocationSchema() },
+  { table: 'customer_qualifications', columns: ['customer_id','score','band','wants_to_buy','summary','history_count','country'], ensure: async () => (await import('./customer-qualification')).ensureCustomerQualificationSchema() },
+  { table: 'website_chat_sessions', columns: ['visitor_hash','customer_id','conversation_id','country'], ensure: async () => (await import('./website-chat')).ensureWebsiteChatSchema() },
+  { table: 'agent_workflow_jobs', columns: ['customer_id','source_agent','status','priority','sales_report','work_decision','supervisor_decision','human_decision'], ensure: async () => (await import('./agent-workflow')).ensureAgentWorkflowSchema() },
   { table: 'skycars_partners', columns: ['name','partner_type','phone','whatsapp','country','service_countries','categories','share_contact','active'], ensure: async () => (await import('./partners')).ensurePartnerSchema() },
   { table: 'agent_control_settings', columns: ['agent','enabled','updated_by'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
   { table: 'agent_control_guidance', columns: ['source','target','body','status','kind','summary','updated_by'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
   { table: 'agent_control_followups', columns: ['conversation_id','customer_id','recipient','anchor_id','kind','status','template_hash'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
   { table: 'agent_work_customer_controls', columns: ['customer_id','contact_state','staff_plan','ai_plan'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
-  { table: 'agent_work_policy', columns: ['auto_coaching','auto_dispatch','supervisor_hold'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
+  { table: 'agent_work_policy', columns: ['auto_coaching','auto_dispatch','auto_approve_high','supervisor_hold'], ensure: async () => (await import('./agent-control')).ensureAgentControl() },
   { table: 'homepage_daily_highlights', columns: ['vehicle_id','selected_by','created_at'], ensure: async () => (await import('./homepage-highlights')).ensureHomepageHighlightsSchema() },
 ];
 

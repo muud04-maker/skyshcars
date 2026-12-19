@@ -354,9 +354,9 @@ export default function ConversationDesk({ initial }: { initial: InboxRow[] }) {
         return <div key={c.id} className={'chatRowWrap' + (activeId === c.id ? ' active' : '')}>
           <input className="chatPick" type="checkbox" checked={selected.includes(c.id)} onChange={() => toggleSelect(c.id)} />
           <button className="chatRow" onClick={() => selectConversation(c.id)}>
-            <b>{computeUnread(c) ? <i style={{ color: '#1e88e5', marginRight: 6 }} title="Unread">*</i> : null}<span className={'chan chan-' + String(c.channel || 'whatsapp')} title={c.channel === 'facebook' ? 'Facebook / Messenger' : 'WhatsApp'}>{c.channel === 'facebook' ? 'FB' : 'WA'}</span>{c.full_name || c.phone || c.external_user_id}</b>
+            <b>{computeUnread(c) ? <i style={{ color: '#1e88e5', marginRight: 6 }} title="Unread">*</i> : null}<span className={'chan chan-' + String(c.channel || 'whatsapp')} title={c.channel === 'facebook' ? 'Facebook / Messenger' : c.channel === 'website' ? 'Website message' : 'WhatsApp'}>{c.channel === 'facebook' ? 'FB' : c.channel === 'website' ? 'WEB' : 'WA'}</span>{c.full_name || c.phone || c.external_user_id}{c.priority_score != null ? ` · ${c.priority_score}/100` : ''}</b>
             {Number(c.needs_reply) > 0 ? <em style={{ color: '#b3261e', fontStyle: 'normal', fontWeight: 800 }}> NEEDS REPLY</em> : null}
-            <small>{modeChip(c.mode)}{paused ? ` | PAUSED ${countdown(pauseSecondsLeft(c, now))}` : ''}{locked ? ' | REPLYING' : ''}{Number(c.needs_staff) ? ' | needs staff' : ''}{c.current_stock_no ? ` | ${c.current_stock_no}` : ''}</small>
+            <small>{modeChip(c.mode)}{c.country ? ` | ${c.country}` : ''}{c.priority_label ? ` | ${c.priority_label}` : ''}{paused ? ` | PAUSED ${countdown(pauseSecondsLeft(c, now))}` : ''}{locked ? ' | REPLYING' : ''}{Number(c.needs_staff) ? ' | needs staff' : ''}{c.current_stock_no ? ` | ${c.current_stock_no}` : ''}</small>
             <small>{waitingLabel(c)}{c.last_message_at ? ` | ${new Date(String(c.last_message_at).replace(' ', 'T')).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</small>
             <span>{c.preview || 'No message preview'}</span>
           </button>

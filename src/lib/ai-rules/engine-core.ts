@@ -82,12 +82,12 @@ export const BURST_WAIT_MS = 3000;
 /** Stable key per person: WhatsApp phone digits, or the Messenger id. */
 export function customerKey(channel: string, externalUserId: string) {
   const id = String(externalUserId || '').trim();
-  return channel === 'facebook' ? `fb:${id}` : `p:${id.replace(/\D/g, '')}`;
+  return channel === 'facebook' ? `fb:${id}` : channel === 'website' ? `w:${id}` : `p:${id.replace(/\D/g, '')}`;
 }
 
 export async function runEngine(deps: EngineDeps, conversationId: number, opts: { trigger: Trigger; force?: boolean; burstWaitMs?: number }): Promise<EngineResult> {
   const conv = await deps.loadConversation(conversationId);
-  if (!conv || !['whatsapp', 'facebook'].includes(conv.channel)) return { status: 'skipped', reason: 'not_a_chat' };
+  if (!conv || !['whatsapp', 'facebook', 'website'].includes(conv.channel)) return { status: 'skipped', reason: 'not_a_chat' };
   let token: string | null = null;
   // Another worker holding this chat answers everything it sees; wait briefly, then leave it to them.
   for (let i = 0; i < 10 && !token; i++) { token = await deps.tryLock(conversationId); if (!token) await deps.sleep(1000); }

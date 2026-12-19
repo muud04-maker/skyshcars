@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import WorkCustomers from './WorkCustomers';
 import DailyHighlights from './DailyHighlights';
+import AgentWorkflowPanel from './AgentWorkflowPanel';
 import './agents.css';
 
 type Role = 'sales' | 'work' | 'supervisor';
@@ -20,7 +21,7 @@ const ROLES: Record<Role, { name: string; description: string; rank: string; ico
   },
   work: {
     name: 'Work Agent AI',
-    description: 'Checks business data, manages customer planning and recommendations, and reports upward to Supervisor AI.',
+    description: 'Independently reviews Sales, can activate safe Sales-only instructions, manages customer qualification, and escalates conflicts.',
     rank: 'Reports to Supervisor AI',
     icon: Bot,
   },
@@ -46,6 +47,7 @@ const LABELS: Record<string, string> = {
 const COMMAND_KINDS: Record<string, string> = {
   owner_command: 'Administrator command',
   supervisor_directive: 'Supervisor direct command - active immediately',
+  work_command: 'Work direct command to Sales - active immediately',
   work_recommendation: 'Work Agent recommendation',
   sales_recommendation: 'Sales AI recommendation',
   escalation_report: 'Report to higher authority',
@@ -92,7 +94,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Action failed');
       if (action === 'analyze') setNotice(`Analysis #${result.id} completed and saved in Analysis history.${view === 'supervisor' ? ' Supervisor directives are active immediately.' : ' Recommendations still require approval.'}`);
-      else if (action === 'scan') setNotice(`Scanned ${result.scanned}; created ${result.created} draft(s), skipped ${result.skipped}. No message was sent.`);
+      else if (action === 'scan' || action === 'prepare_candidates') setNotice(`Rated ${result.rated || 0} customers; ${result.created} draft(s), ${result.autoApproved || 0} Supervisor auto-approved, ${result.skipped} skipped. No message was sent without consent and template checks.`);
       else if (action === 'send_followup') setNotice('Meta accepted the message; delivery is not yet confirmed.');
       else if (action === 'command') setNotice(payload.source === 'supervisor' ? 'Supervisor command activated immediately.' : 'Administrator instruction activated.');
       else if (action === 'update_guidance') setNotice('Instruction updated and active.');
@@ -141,6 +143,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
 
     <nav className="agentTabs" aria-label="AI agent workspaces">
       {(['supervisor', 'work', 'sales'] as Role[]).map(role => <a key={role} className={view === role ? 'selected' : ''} href={'/admin/ai-agents/' + role}>{ROLES[role].name}</a>)}
+      <a href="/admin/ai-agents/human">Human Agent</a>
     </nav>
 
     {error && <div role="alert" className="agentAlert error">{error}</div>}
@@ -175,7 +178,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
         <div className="agentMetricGrid">
           <div className="agentMetric"><span>Work Agent</span><b>{isActive('work') ? 'Governed and enabled' : 'Disabled'}</b><button className="agentButton secondary" disabled={!!busy || !isActive('supervisor')} onClick={() => void act('toggle', { agent: 'work', enabled: !isActive('work') })}><Power size={15}/>{isActive('work') ? 'Disable Work Agent' : 'Enable Work Agent'}</button></div>
           <div className="agentMetric"><span>Supervisor commands</span><b>Immediate activation</b><small>New Supervisor directives are written as active and appear first in subordinate AI context.</small></div>
-          <div className="agentMetric"><span>Work recommendations</span><b>Human approval required</b><small>Work Agent can recommend but cannot activate its own arbitrary instructions.</small></div>
+          <div className="agentMetric"><span>Work authority</span><b>Safe Sales commands</b><small>Work can approve and activate internal Sales-only instructions; conflicts and higher-risk actions go to Supervisor or Human.</small></div>
         </div>
       </section>}
 
@@ -218,14 +221,16 @@ export default function AgentDashboard({ view }: { view: Role }) {
         <button className="agentButton" disabled={!!busy || !isActive(view)} onClick={() => void act('analyze', { agent: view, question })}><BrainCircuit size={16}/> Run analysis now</button>
       </section>
 
+      <AgentWorkflowPanel view={view} enabled={isActive(view)} onChanged={() => void load()}/>
       {view === 'work' && <DailyHighlights onChanged={() => void load()}/>}
       {view === 'work' && <WorkCustomers enabled={isActive('work')} countries={countries} onChanged={() => void load()}/>}
 
       <section className="agentPanel">
-        <div className="agentSectionHead"><div><h2><ShieldCheck size={19}/> Supervised agent controls</h2><p>Supervisor governs Work Agent; Work Agent coaches Sales AI only through verified rules. Supervisor directives are active immediately; Work recommendations require owner approval.</p></div></div>
+        <div className="agentSectionHead"><div><h2><ShieldCheck size={19}/> Supervised agent controls</h2><p>Supervisor governs Work Agent. Work may activate safe Sales-only improvements; Supervisor directives are immediate. Customer sends still require recorded consent and a static approved template.</p></div></div>
         <div className="agentMetricGrid">
           <div className="agentMetric"><span>Automatic coaching</span><b>{data.policy?.auto_coaching ? 'Enabled' : 'Disabled'}</b>{view !== 'sales' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('work_policy', { key: 'auto_coaching', value: !data.policy.auto_coaching })}>{data.policy?.auto_coaching ? 'Turn off' : 'Turn on'}</button>}</div>
           <div className="agentMetric"><span>Scheduled sending</span><b>{data.policy?.auto_dispatch ? 'Enabled' : 'Disabled'}</b>{view !== 'sales' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('work_policy', { key: 'auto_dispatch', value: !data.policy.auto_dispatch }, 'Allow the Work Agent to send individually approved and scheduled templates only after the seven-day check?')}>{data.policy?.auto_dispatch ? 'Turn off' : 'Turn on'}</button>}</div>
+          <div className="agentMetric"><span>Supervisor auto-approval</span><b>{data.policy?.auto_approve_high ? 'High-priority only' : 'Disabled'}</b>{view !== 'sales' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('work_policy', { key: 'auto_approve_high', value: !data.policy.auto_approve_high })}>{data.policy?.auto_approve_high ? 'Turn off' : 'Enable for verified high priority'}</button>}<small>Only verified high-likelihood customers with consent, template, Work approval and no Supervisor hold can become approved automatically.</small></div>
           <div className="agentMetric"><span>Supervisor safety hold</span><b>{data.policy?.supervisor_hold ? 'Held' : 'Clear'}</b><small>{data.policy?.hold_reason}</small>{view !== 'sales' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('work_policy', { key: 'supervisor_hold', value: !data.policy.supervisor_hold })}>{data.policy?.supervisor_hold ? 'Clear after reconciliation' : 'Hold autonomous actions'}</button>}</div>
         </div>
         {view !== 'sales' && <div className="agentActions" style={{ marginTop: 12 }}>
@@ -260,7 +265,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
       </section>
 
       {view === 'work' && <section className="agentPanel">
-        <div className="agentSectionHead"><div><h2><MessageSquare size={19}/> WhatsApp follow-up &amp; review desk</h2><p>Prepare drafts before the deadline. Sending only occurs after seven full days of inactivity, with explicit consent and no staff hold. Review requests require a completed shipment.</p></div><button className="agentButton" disabled={!isActive('work') || !!busy} onClick={() => void act('scan')}><ClipboardList size={15}/> Prepare candidate drafts</button></div>
+        <div className="agentSectionHead"><div><h2><MessageSquare size={19}/> WhatsApp follow-up &amp; review desk</h2><p>Work scores the full customer history, creates priority drafts and checks consent/template rules. Only verified high-likelihood candidates can receive Supervisor automatic approval; sending still requires seven full days, explicit consent, an approved template and no hold.</p></div><button className="agentButton" disabled={!isActive('work') || !!busy} onClick={() => void act('prepare_candidates')}><ClipboardList size={15}/> Prepare candidate list &amp; drafts</button></div>
         <div className="agentTemplateGrid">{['followup', 'review'].map(kind => <div className="agentTemplate" key={kind}>
           <b>{kind === 'review' ? 'Review request' : 'Follow-up'}</b>
           {data.templates[kind] ? <><span className="agentState on">Configured - approval must match Meta</span><p>{data.templates[kind].name} - {data.templates[kind].language}</p><p>{data.templates[kind].body}</p></> : <p className="agentMuted">Approved static Meta template required in environment settings.</p>}
@@ -268,8 +273,8 @@ export default function AgentDashboard({ view }: { view: Role }) {
         <div className="agentTableWrap"><table className="agentTable">
           <thead><tr><th>Conversation</th><th>Suggested action</th><th>Language</th><th>Status / evidence</th><th>Controls</th></tr></thead>
           <tbody>{data.followups.map((item: any) => <tr key={item.id}>
-            <td><b>#{item.conversation_id}</b><br/>...{item.last_four}<small>Last chat activity: {stamp(item.last_message_at)}<br/>Earliest: {stamp(item.earliest_followup)}</small></td>
-            <td>{item.kind === 'review' ? 'Request honest feedback' : 'Check if customer still needs help'}<small>{item.template_body || data.templates[item.kind]?.body || 'Template not configured'}</small></td>
+            <td><b>{item.full_name || `Conversation #${item.conversation_id}`}</b><small>{item.country || 'Country unknown'} · ...{item.last_four}{item.priority_score != null ? ` · priority ${item.priority_score}/100` : ''}<br/>Last chat activity: {stamp(item.last_message_at)}<br/>Earliest: {stamp(item.earliest_followup)}</small></td>
+            <td>{item.kind === 'review' ? 'Request honest feedback' : 'Check if customer still needs help'}<small>{item.priority_label || ''}{item.template_body || data.templates[item.kind]?.body || 'Template not configured'}</small></td>
             <td>{item.preferred_language || 'Not recorded'}</td>
             <td><span className="agentState">{item.status}</span><small>{item.detail || stamp(item.created_at)}</small></td>
             <td><div className="agentActions">
@@ -284,7 +289,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
       </section>}
 
       <section className="agentPanel">
-        <div className="agentSectionHead"><div><h2><ClipboardList size={19}/> Recommendations &amp; commands</h2><p>{pending.length} awaiting review. Supervisor directives and human administrator commands activate immediately; Work and Sales recommendations require approval.</p></div></div>
+        <div className="agentSectionHead"><div><h2><ClipboardList size={19}/> Recommendations &amp; commands</h2><p>{pending.length} awaiting review. Supervisor directives, safe Work-to-Sales directives and human administrator commands activate immediately; other recommendations require approval.</p></div></div>
         <div className="agentCommand">
           <label>Send a guidance command to<select value={target} onChange={e => setTarget(e.target.value as Role)}>{Object.entries(ROLES).map(([key, value]) => <option key={key} value={key}>{value.name}</option>)}</select></label>
           <label>{view === 'supervisor' ? 'Supervisor direct command (activated immediately)' : 'Administrator instruction (activated immediately)'}<textarea value={command} maxLength={1000} onChange={e => setCommand(e.target.value)} placeholder="Describe the exact behavior, scope and priority. Supervisor commands appear above Work and Sales guidance."/></label>

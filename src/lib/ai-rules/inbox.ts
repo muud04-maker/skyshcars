@@ -6,6 +6,7 @@
 export type InboxRow = {
   id: number; channel?: string; external_user_id?: string; mode?: string | null;
   full_name?: string | null; phone?: string | null; preview?: string | null; last_message_at?: string | null;
+  country?: string | null; priority_score?: number | null; priority_label?: string | null;
   needs_reply?: number | null; needs_staff?: number | null; ai_paused_until?: string | null; lock_until?: string | null;
   current_vehicle_id?: number | null; current_stock_no?: string | null; waiting_minutes?: number | null;
   last_inbound_id?: number | null; last_read_message_id?: number | null; unread?: number | null;

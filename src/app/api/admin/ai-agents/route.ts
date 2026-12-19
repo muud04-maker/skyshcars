@@ -71,7 +71,7 @@ export async function POST(req: Request) {
         else await prepareCustomerFollowup(id,actor);
         break;
       case 'work_policy':
-        if(!['auto_coaching','auto_dispatch','supervisor_hold'].includes(b.key)||typeof b.value!=='boolean')throw new Error('Invalid policy');
+        if(!['auto_coaching','auto_dispatch','auto_approve_high','supervisor_hold'].includes(b.key)||typeof b.value!=='boolean')throw new Error('Invalid policy');
         await setWorkPolicy(b.key,b.value,actor);break;
       case 'sync_coaching':
         return json({ok:true,...await syncCoaching((await snapshot()).metrics,actor)});
@@ -92,7 +92,8 @@ export async function POST(req: Request) {
       case 'reconcile_delivery':
         if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid delivery');
         await reconcileWorkDelivery(id,actor);break;
-      case 'scan': return json({ok:true,...await scanFollowups(actor)});
+      case 'scan':
+      case 'prepare_candidates': return json({ok:true,...await scanFollowups(actor)});
       case 'approve_followup':
       case 'schedule_followup':
       case 'cancel_followup':

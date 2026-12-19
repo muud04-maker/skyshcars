@@ -48,7 +48,7 @@ const deps: EngineDeps = {
   lastAiBody: async (id, beforeId) => (await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender='ai' AND id<? ORDER BY id DESC LIMIT 1`, [id, beforeId]))?.body || null,
   hasNewerCustomerMessage: async (id, afterId) => !!(await one<any>(`SELECT id FROM messages WHERE conversation_id=? AND sender='customer' AND direction='inbound' AND id>? AND created_at >= (NOW() - INTERVAL ${STALE_HOURS} HOUR) LIMIT 1`, [id, afterId])),
   markAnswered: (id, through) => markAnswered(id, through),
-  channelReady: conv => conv.channel === 'whatsapp' ? whatsappConfigured() : conv.channel === 'facebook',
+  channelReady: conv => conv.channel === 'website' ? true : conv.channel === 'whatsapp' ? whatsappConfigured() : conv.channel === 'facebook',
   resolveReferral: (conv, burst) => resolveForBurst({ id: conv.id, channel: conv.channel }, burst.map(b => Number(b.id))),
   setCurrentCar: (id, vehicleId, source) => setCurrentCar(id, vehicleId, source),
   saveReferralHint: async (id, hint) => {
@@ -78,11 +78,25 @@ const deps: EngineDeps = {
   compose: i => composeReply(i),
   sendText: async (conv, text) => {
     if (conv.channel === 'whatsapp') return sendWhatsApp(conv.external_user_id, text);
+    if (conv.channel === 'website') return null;
     const { sendMessenger } = await import('./facebook');
     return sendMessenger(conv.external_user_id, text);
   },
   storeOutbound: (id, text, o) => outbound(id, 'ai', text, o.model || undefined, { externalId: o.externalId || null, status: o.status || null, error: o.error || null }),
-  sendPhotos: async (conv, id, plan) => { if (conv.channel === 'whatsapp') await sendPlannedPhotos(conv.external_user_id, id, plan); },
+  sendPhotos: async (conv, id, plan) => {
+    if (conv.channel === 'whatsapp') await sendPlannedPhotos(conv.external_user_id, id, plan);
+    if (conv.channel === 'website' && plan?.status === 'sending' && plan.images?.length) {
+      const sendWeb = async (item: any) => {
+        for (let i = 0; i < item.images.length; i++) {
+          const caption = i === 0 ? String(item.caption || '') : `${item.title || 'Vehicle'} | photo ${i + 1}`;
+          await outbound(id, 'ai', caption, 'website-sales-ai', { type: 'image', mediaUrl: item.images[i], status: 'delivered' });
+        }
+        const extras = item.more || [];
+        for (const extra of extras.slice(0, 1)) await sendWeb(extra);
+      };
+      await sendWeb(plan);
+    }
+  },
   flagStaff: (id, reason) => flagForStaff(id, reason),
   event: (id, ext, type, status, details) => agentEvent(id, ext, type, status, details).catch(() => {}) as any,
 };

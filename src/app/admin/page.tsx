@@ -8,6 +8,7 @@ import { bridgeHealth, ensureGroupReaderSchema } from '../../lib/group-reader';
 import { ensureAiCatalog, catalogCounts } from '../../lib/ai-catalog';
 import { ensureConversationState } from '../../lib/conversation-state';
 import { ensureAutomationSchema } from '../../lib/automation';
+import { warmCustomerCountries } from '../../lib/customer-location';
 import AdminShell from './_components/AdminShell';
 export const dynamic = 'force-dynamic';
 
@@ -77,6 +78,7 @@ async function systems() {
 async function customerDirectoryOverview() {
   if (!dbConfigured()) return null;
   try {
+    await warmCustomerCountries().catch(() => null);
     const [countries, recent, total] = await Promise.all([
       rows<any>(`SELECT COALESCE(NULLIF(TRIM(country),''),'Unknown') country,COUNT(*) n
         FROM customers GROUP BY COALESCE(NULLIF(TRIM(country),''),'Unknown')

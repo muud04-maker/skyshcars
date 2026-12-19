@@ -17,11 +17,11 @@ export async function POST(req:Request,{params}:{params:Promise<{id:string}>}){
   if(!text)return NextResponse.json({error:'Message is empty'},{status:400});
   const c=await one<any>('SELECT * FROM conversations WHERE id=?',[id]);
   if(!c)return NextResponse.json({error:'Conversation not found'},{status:404});
-  if(!['whatsapp','facebook'].includes(String(c.channel)))return NextResponse.json({error:'This conversation channel cannot be answered from the inbox yet.'},{status:400});
+  if(!['whatsapp','facebook','website'].includes(String(c.channel)))return NextResponse.json({error:'This conversation channel cannot be answered from the inbox yet.'},{status:400});
   if(c.channel==='whatsapp'&&!whatsappConfigured())return NextResponse.json({error:'WhatsApp send credentials are not configured. Add either WHATSAPP_ACCESS_TOKEN + WHATSAPP_PHONE_NUMBER_ID or the supported legacy aliases.'},{status:503});
   try{
     // WhatsApp and Facebook/Messenger staff replies share one code path (both store a human outbound row).
-    const metaId=c.channel==='whatsapp'?await sendWhatsApp(c.external_user_id,text):await sendMessenger(c.external_user_id,text);
+    const metaId=c.channel==='website'?null:c.channel==='whatsapp'?await sendWhatsApp(c.external_user_id,text):await sendMessenger(c.external_user_id,text);
     await outbound(Number(id),'human',text);
     /*
       A staff reply cancels the AI for THIS turn, but it deliberately does NOT force the chat into

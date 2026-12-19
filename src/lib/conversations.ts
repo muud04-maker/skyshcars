@@ -1,6 +1,8 @@
 import { db, one, rows } from './db';
+import { resolveCustomerCountry } from './customer-location';
+import { qualifyOneCustomer } from './customer-qualification';
 
-type Channel = 'whatsapp' | 'facebook';
+type Channel = 'whatsapp' | 'facebook' | 'website';
 type MsgType = 'text' | 'image' | 'video' | 'audio' | 'document' | 'other';
 
 /** Never persist or display bot tokens, bearer tokens or obvious API secrets pasted into chat. */
@@ -42,6 +44,8 @@ export async function inbound(channel: Channel, externalId: string, text: string
   await db().execute(
     'INSERT INTO messages(conversation_id,external_message_id,sender,direction,message_type,body,media_url) VALUES(?,?,?,?,?,?,?)',
     [c.id, externalMessageId || null, 'customer', 'inbound', opts.type || 'text', text, opts.mediaRef || null]);
+  if (c.customer_id) await resolveCustomerCountry(Number(c.customer_id)).catch(() => null);
+  if (c.customer_id) await qualifyOneCustomer(Number(c.customer_id)).catch(() => null);
   return c;
 }
 

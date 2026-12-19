@@ -8,7 +8,7 @@ const readable=(v:any)=>String(v||'').replaceAll('_',' ');
 export default function WorkCustomers({enabled,onChanged,countries=[]}:{enabled:boolean;onChanged:()=>void;countries?:{country:string;n:number;whatsapp?:number}[]}){
   const [query,setQuery]=useState(''),[search,setSearch]=useState(''),[filter,setFilter]=useState('candidates'),[country,setCountry]=useState(''),[page,setPage]=useState(1);
   const [queue,setQueue]=useState<any>(null),[profile,setProfile]=useState<any>(null),[selected,setSelected]=useState<number|null>(null);
-  const [error,setError]=useState(''),[busy,setBusy]=useState(''),[staffPlan,setStaffPlan]=useState('');
+  const [error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(''),[staffPlan,setStaffPlan]=useState('');
   const [messages,setMessages]=useState<any[]>([]),[nextMessage,setNextMessage]=useState<number|null>(null),[historyLoaded,setHistoryLoaded]=useState(false);
   const [initialCustomer,setInitialCustomer]=useState(0);
   async function fetchData(params:Record<string,string>){
@@ -68,25 +68,37 @@ export default function WorkCustomers({enabled,onChanged,countries=[]}:{enabled:
     try{const result=await fetchData({view:'customer_messages',id:String(selected),before:String(nextMessage||0)});setMessages(old=>[...old,...result.messages]);setNextMessage(result.next);setHistoryLoaded(true)}
     catch(e:any){setError(e.message)}finally{setBusy('')}
   }
+  async function prepareCandidates(){
+    if(busy)return;setBusy('prepare candidates');setError('');setNotice('');
+    try{
+      const r=await fetch('/api/admin/ai-agents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'prepare_candidates'})});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||'Could not prepare candidates');
+      setNotice(`Evaluated ${j.rated||0} customer histories. ${j.created||0} draft(s), ${j.autoApproved||0} automatically approved by Supervisor rules; no customer was contacted.`);
+      await refreshQueue();onChanged();
+    }catch(e:any){setError(e.message||'Could not prepare candidates')}finally{setBusy('')}
+  }
   const d=profile?.detail,p=profile?.plan,c=profile?.controls;
   return <section className="agentPanel workCustomers">
-    <div className="agentSectionHead"><div><h2><CalendarClock size={20}/> Customer candidates, countries & history</h2><p>The candidate list includes every active customer with a visible reason when contact is currently restricted. Opening a profile immediately loads the latest messages; MySQL-only updates run every 20 seconds when this page is visible.</p></div><button className="agentButton secondary" disabled={!!busy} onClick={()=>void refreshQueue().catch(e=>setError(e.message))}>Refresh list</button></div>
+    <div className="agentSectionHead"><div><h2><CalendarClock size={20}/> Customer candidates, countries &amp; history</h2><p>Customers are ranked by deterministic purchase-priority evidence from their full recorded history. Country is resolved from international phone metadata, conversation history or website location; WhatsApp consent remains a separate send check.</p></div><div className="agentActions"><button className="agentButton" disabled={!!busy||!enabled} onClick={()=>void prepareCandidates()}><BrainCircuit size={15}/> Prepare candidate list</button><button className="agentButton secondary" disabled={!!busy} onClick={()=>void refreshQueue().catch(e=>setError(e.message))}>Refresh list</button></div></div>
     {error&&<p className="agentAlert error" role="alert">{error}</p>}
+    {notice&&<p className="agentAlert success" role="status">{notice}</p>}
     {busy&&<p className="agentAlert" role="status">Working… {readable(busy)}</p>}
     <form className="workFilters" onSubmit={e=>{e.preventDefault();setPage(1);setSearch(query)}}>
       <label>Search customers<input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, phone, country or customer ID"/></label><button className="agentButton" type="submit"><Search size={15}/> Search</button>
       <label>Customer country<select value={country} onChange={e=>{setCountry(e.target.value);setPage(1)}}><option value="">All countries</option>{countries.map(item=><option key={item.country} value={item.country}>{item.country} ({item.n})</option>)}</select></label>
       <label>Show<select value={filter} onChange={e=>{setFilter(e.target.value);setPage(1)}}><option value="candidates">Customer candidates</option><option value="eligible">Contact-eligible</option><option value="due">Due now</option><option value="upcoming">Upcoming eligible</option><option value="all">All WhatsApp customers</option><option value="directory">All channels directory</option><option value="paused">Paused</option><option value="excluded">Removed from queue</option></select></label>
     </form>
-    <div className="agentTableWrap"><table className="agentTable"><thead><tr><th>Customer</th><th>Next contact</th><th>Proposed message</th><th>Contact status</th><th>Controls</th></tr></thead><tbody>
+    <div className="agentTableWrap"><table className="agentTable"><thead><tr><th>Customer / country</th><th>Purchase priority</th><th>What they want / next action</th><th>Next contact / history</th><th>Contact status</th><th>Controls</th></tr></thead><tbody>
       {queue?.list.map((r:any)=><tr key={r.customer_id}><td><button className="workLink" disabled={!!busy} onClick={()=>void open(r.customer_id)}>{r.full_name||'Customer #'+r.customer_id}</button><small>{r.phone||'No phone'} · {r.country||'Country unknown'} · {r.language||'Language unknown'}</small>{r.last_message&&<small>Latest message: {String(r.last_message).slice(0,130)}</small>}</td>
-      <td><b>{r.status==='profile'?'History available':r.block?'On hold':r.next&&r.next<=r.now?'Due now':stamp(r.next)}</b><small>Earliest: {r.status==='profile'?'Not scheduled':stamp(r.next)}<br/>Last contact: {stamp(r.last_activity)}</small></td>
-      <td>{r.kind==='review'?'Review request':'Follow-up'}<small>{r.status==='profile'?'Open the profile for complete history.':r.template||'No approved template configured'}</small></td>
-      <td><span className={'agentState '+(r.status==='profile'?'on':r.block?'off':'on')}>{r.status==='profile'?readable(r.state):r.block?'Blocked / paused':readable(r.status)}</span><small>{r.status==='profile'?'Country, buying intent and contact permission are shown in the profile.':r.block||'Rechecked before sending'}</small></td>
+      <td><span className={'agentState '+(Number(r.priority_score)>=75?'on':Number(r.priority_score)>=50?'':'off')}>{r.priority_score==null?'Not rated':`${r.priority_score}/100 · ${r.priority_label}`}</span><small>{Number(r.wants_to_buy)?'Wants to buy now / warm buyer':'Not classified as buying now'}{r.priority_summary?' — '+r.priority_summary:''}</small></td>
+      <td><b>{r.want_summary||'Vehicle need not identified yet'}</b><small>{r.priority_next_action||r.template||'Run Prepare candidate list to evaluate the full history.'}</small></td>
+      <td><b>{r.status==='profile'?'History available':r.block?'Blocked by send rule':r.next&&r.next<=r.now?'Seven-day contact window reached':stamp(r.next)}</b><small>History evaluated: {r.history_count||0} messages<br/>Last contact: {stamp(r.last_activity)}</small></td>
+      <td><span className={'agentState '+(r.followup_status==='approved'?'on':r.status==='profile'?'on':r.block?'off':'')}>{r.status==='profile'?readable(r.state):r.followup_status?readable(r.followup_status):r.block?'Blocked / not sent':'Qualified'}</span><small>{r.status==='profile'?'Country, buying intent and contact permission are shown in the profile.':r.block||r.template||'Verified for message preparation'}</small></td>
       <td><div className="agentActions"><button className="agentButton secondary" disabled={!!busy} onClick={()=>void open(r.customer_id)}><UserRound size={14}/> Profile</button>
+      {r.followup_id&&r.followup_status==='approved'&&<button className="agentButton" disabled={!!busy||!enabled||!!r.block||(r.next&&Number(r.next)>Number(r.now))} onClick={()=>void act('send_followup',Number(r.followup_id),{},'Send the approved WhatsApp template to this customer now?')}><MessageSquare size={14}/> Send message</button>}
       {r.status==='unplanned'&&!r.block&&<button className="agentButton secondary" disabled={!!busy||!enabled} onClick={()=>void act('prepare_customer',r.customer_id)}>Prepare</button>}
       {r.state==='active'?<><button className="agentButton secondary" disabled={!!busy} onClick={()=>void act('contact_state',r.customer_id,{state:'paused'},'Pause all Work Agent contact for this customer? Current drafts and approvals will be cancelled.') }><Pause size={14}/> Pause</button><button className="agentButton secondary" disabled={!!busy} onClick={()=>void act('contact_state',r.customer_id,{state:'excluded'},'Remove from the candidate queue? The customer history will be preserved.') }><Trash2 size={14}/> Remove</button></>:<button className="agentButton secondary" disabled={!!busy} onClick={()=>void act('contact_state',r.customer_id,{state:'active'},'Resume Work Agent planning? Any restored drafts require new approval.') }><Play size={14}/> Resume</button>}</div></td></tr>)}
-      {!queue?.list.length&&<tr><td colSpan={5}>{queue?'No matching customers.':'Loading customer queue…'}</td></tr>}
+      {!queue?.list.length&&<tr><td colSpan={6}>{queue?'No matching customers.':'Loading customer queue…'}</td></tr>}
     </tbody></table></div>
     <div className="workPagination"><span>{queue?.total??'—'} matching customers · Page {page}</span><div className="agentActions"><button className="agentButton secondary" disabled={page===1||!!busy} onClick={()=>setPage(x=>x-1)}><ChevronLeft size={15}/> Previous</button><button className="agentButton secondary" disabled={!queue||page*queue.limit>=queue.total||!!busy} onClick={()=>setPage(x=>x+1)}>Next <ChevronRight size={15}/></button></div></div>
     {selected&&<section className="workProfile"><div className="agentSectionHead"><div><h2><UserRound size={20}/> {d?.customer?.full_name||'Customer #'+selected}</h2><p>Customer 360 · existing business records, not invented facts.</p></div><button className="agentButton secondary" onClick={()=>{setSelected(null);setProfile(null)}}>Close profile</button></div>

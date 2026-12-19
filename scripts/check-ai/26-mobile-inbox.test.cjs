@@ -81,7 +81,7 @@ test('9/10. WhatsApp AND Facebook conversations are both listed and both answera
   assert.ok(inbox.includes('co.channel'), 'the channel comes from the list query');
   assert.ok(!/WHERE[^`]*channel\s*=/.test(inbox), 'no hidden channel filter that would drop Facebook chats');
   assert.ok(desk.includes("chan chan-"), 'each row shows its channel');
-  assert.ok(desk.includes("c.channel === 'facebook' ? 'FB' : 'WA'"), 'channel badge for Facebook and WhatsApp');
+  assert.ok(desk.includes("c.channel === 'facebook' ? 'FB' : c.channel === 'website' ? 'WEB' : 'WA'"), 'channel badge for Facebook, website and WhatsApp');
   assert.ok(desk.includes('<option value="all">All</option>') && desk.includes("useState<InboxFilter>('all')"), 'the default filter hides nothing');
   const f = filterRows([{ id: 1, channel: 'facebook', mode: 'ai' }, { id: 2, channel: 'whatsapp', mode: 'ai' }], 'all', '');
   assert.equal(f.length, 2, 'both channels are visible by default');

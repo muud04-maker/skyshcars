@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2020", "module": "commonjs", "moduleResolution": "node", "outDir": ".check-build", "rootDir": ".",
+    "target": "ES2021", "module": "commonjs", "moduleResolution": "node", "outDir": ".check-build", "rootDir": ".",
     "esModuleInterop": true, "skipLibCheck": true, "strict": false, "resolveJsonModule": true, "noEmit": false, "incremental": false
   },
   "include": [
@@ -32,6 +32,17 @@
     "src/lib/conversation-awareness.ts",
     "src/lib/media-ai.ts",
     "src/lib/homepage-highlights.ts",
+    "src/lib/customer-priority.ts",
+    "src/lib/customer-location.ts",
+    "src/lib/customer-qualification.ts",
+    "src/lib/agent-workflow.ts",
+    "src/lib/agents/model.ts",
+    "src/lib/agents/sales-agent.ts",
+    "src/lib/agents/work-agent.ts",
+    "src/lib/agents/supervisor-agent.ts",
+    "src/lib/agents/human-agent.ts",
+    "src/lib/agents/workflow-coordinator.ts",
+    "src/lib/website-chat.ts",
     "src/lib/agent-control-rules.ts",
     "src/lib/agent-control.ts",
     "src/lib/partners.ts"

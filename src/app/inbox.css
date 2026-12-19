@@ -32,6 +32,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .chan { display: inline-block; font-size: 10px; font-weight: 900; letter-spacing: .4px; border-radius: 6px; padding: 2px 5px; margin-right: 6px; vertical-align: 1px; }
 .chan-whatsapp { background: #dff8e9; color: #08733d; }
 .chan-facebook { background: #e3edff; color: #17509c; }
+.chan-website { background: #e8ecff; color: #4338a8; }
 .refCard.refWarn { border-color: #e7b4b4; background: #fff6f6; }
 .refMismatch { color: #a52626; font-style: normal; font-weight: 800; }
 
