@@ -101,7 +101,9 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
       color: draft.color || '',
       body_type: draft.body_type || '',
       condition: draft.condition || '',
-      price_usd: current.price_usd || '',
+      price_usd: String(draft.price_currency || '').toUpperCase() === 'USD' && Number(draft.price_usd) > 0
+        ? draft.price_usd
+        : current.price_usd || '',
       supplier_price_usd: draft.price_value ?? '',
       supplier_currency: draft.price_currency || '',
       location: draft.location || current.location || 'China',
@@ -281,7 +283,7 @@ export default function VehicleForm({ mode, initial, onSaved, onCancel }: { mode
         {Number(drafts[selectedDraftIndex]?.price_value) > 0 ? <div className="chInline" style={{ marginTop: 8 }}>
           <span><b>Extracted price:</b> {drafts[selectedDraftIndex].price_currency || 'currency not stated'} {Number(drafts[selectedDraftIndex].price_value).toLocaleString()}</span>
           {String(drafts[selectedDraftIndex].price_currency || '').toUpperCase() === 'USD'
-            ? <button type="button" className="miniBtn" onClick={() => set('price_usd', drafts[selectedDraftIndex].price_value)}>Use this advertised USD price as final price</button>
+            ? <><span className="success">Final USD price filled automatically.</span><button type="button" className="miniBtn" onClick={() => set('price_usd', drafts[selectedDraftIndex].price_value)}>Use this advertised USD price as final price</button></>
             : <small className="muted">Enter the final USD selling price manually; the source currency is not converted automatically.</small>}
         </div> : null}
         <small>Extraction quality is deterministic field coverage, not a fabricated probability.</small>

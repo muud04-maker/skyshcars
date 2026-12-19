@@ -10,6 +10,7 @@ import { stripInventedHistory } from './reply-guard';
 import { enforcePhotoHonesty, needsStaffPhotoRequest } from './photo-guard';
 import { holdingLine, isHolding } from './hold';
 import { applyStaffOverride } from './staff-override';
+import { repeatedReply, repetitionEscalation } from '../conversation-awareness';
 
 export type Trigger = 'webhook' | 'catch_up' | 'manual' | 'sweep';
 export type Conv = { id: number; channel: string; external_user_id: string; mode: string; customer_id: number | null };
@@ -44,6 +45,7 @@ export type EngineDeps = {
   referralIds(ids: number[]): Promise<Set<number>>;
   isFirstContact(conv: Conv, firstBurstId: number): Promise<boolean>;
   lastOutboundBody(id: number, beforeId: number): Promise<string | null>;
+  lastAiBody?(id: number, beforeId: number): Promise<string | null>;
   hasNewerCustomerMessage(id: number, afterId: number): Promise<boolean>;
   markAnswered(id: number, throughId: number): Promise<void>;
   channelReady(conv: Conv): boolean;
@@ -127,6 +129,7 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       const msgs: BurstMsg[] = burst.map(b => ({ type: b.message_type, words: wordsFromStored(b.message_type, b.body), referral: refIds.has(Number(b.id)) }));
       const firstContact = await deps.isFirstContact(conv, Number(burst[0].id));
       const lastOut = await deps.lastOutboundBody(conversationId, Number(burst[0].id));
+      const lastAi = deps.lastAiBody ? await deps.lastAiBody(conversationId, Number(burst[0].id)).catch(() => null) : null;
       const decision = opts.force ? { reply: true, reason: 'manual' } : decideReply({ burst: msgs, firstContact, lastOutbound: lastOut, recipient: conv.external_user_id });
       if (!decision.reply) {
         await deps.markAnswered(conversationId, lastId);
@@ -196,6 +199,14 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       } else {
         // Code-level link filter on every AI reply (staff messages never pass here).
         text = stripPromoLinks(composed.text, { site: wcfg.site, allowSite: askedForWebsite(words), allowGroup: askedForGroup(words) });
+        if (lastAi && repeatedReply(text, [lastAi])) {
+          const repeatText = repetitionEscalation(composed.lang || detectLanguage(words));
+          await deps.flagStaff(conversationId, 'AI reply repeated the previous answer; staff review requested').catch(() => {});
+          await deps.event(conversationId, lastExt, 'reply_repeat_guarded', 'needs_staff', { previous_reply_present: true }).catch(() => {});
+          text = repeatText;
+          composed.photoPlan = null;
+          composed.allowedNames = [];
+        }
         // Never let the AI invent a car the customer "was looking at" (failure E).
         text = stripInventedHistory(text, composed.allowedNames || []);
         /*

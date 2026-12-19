@@ -31,6 +31,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/ai-catalog', label: 'AI Catalog', icon: Tags },
       { href: '/admin/imports', label: 'Inventory Review', icon: PackageSearch },
       { href: '/admin/suppliers', label: 'Private Suppliers', icon: Store },
+      { href: '/admin/partners', label: 'Partners & Countries', icon: Globe2 },
       { href: '/admin/customers', label: 'Customers', icon: Users },
       { href: '/admin/leads', label: 'Leads', icon: ContactRound },
       { href: '/admin/quotes', label: 'Quotes', icon: FileText },
@@ -67,6 +68,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'ai', label: 'AI Training & Commands', icon: BrainCircuit, links: [
+      { href: '/admin/ai-agents', label: 'AI Agent Control Center', icon: BrainCircuit },
       { href: '/admin/ai-training', label: 'Training & Commands', icon: BrainCircuit },
       { href: '/admin/ai-learning', label: 'AI Learning', icon: BookOpenCheck },
       { href: '/admin/knowledge', label: 'Sales Knowledge', icon: BookOpenCheck },

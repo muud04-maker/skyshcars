@@ -11,11 +11,15 @@ const BRANDS = [
   'Lexus', 'Mazda', 'Mitsubishi', 'Suzuki', 'Hyundai', 'Kia', 'Ford', 'Chevrolet',
   'Yamaha', 'Kawasaki', 'Ducati', 'BYD', 'Chery', 'Geely', 'Haval', 'Changan',
   'Dongfeng', 'Peugeot', 'Renault', 'Skoda', 'Isuzu', 'Foton', 'Sinotruk', 'Howo',
+  'SANY', 'XCMG', 'Komatsu', 'Hitachi', 'Caterpillar', 'CAT', 'LiuGong', 'Liugong', 'Shantui',
+  'Zoomlion', 'Bobcat', 'Kobelco', 'Doosan', 'JCB', 'Lonking', 'LongGong', 'Sunward',
 ];
 const MODEL_HINTS = [
   'Touareg', 'Bobber', 'Sylphy', 'Q3', 'Q5', 'Q7', 'Corolla', 'Hilux', 'Prado',
   'Land Cruiser', 'RAV4', 'Harrier', 'Vitz', 'Probox', 'Noah', 'Voxy', 'CBR1000',
   'Ninja', 'Bonneville', 'Speedmaster', 'Scrambler',
+  'SY215C', 'SY75C', 'SY135C', 'PC200', 'PC220', 'PC130', 'EX200', 'ZX200', 'XE215',
+  'EC210', 'EC240', 'CLG856', 'SD16', 'SK200', 'DX140', '320D', '320GC',
 ];
 
 export type SupplierVehicleDraft = {
@@ -67,7 +71,8 @@ const positiveInt = (value: unknown) => {
 
 function deterministicDraft(text: string): SupplierVehicleDraft {
   const value = text.replace(/\r/g, '').trim();
-  const category = vehicleKindFromText(value) === 'motorcycle' ? 'motorcycle' : vehicleKindFromText(value) === 'car' ? 'car' : null;
+  const machinery = /\b(excavator|earth ?mover|wheel loader|backhoe|bulldozer|dozer|crane|forklift|loader|grader|roller|compactor|driller|mining truck)\b/i.test(value);
+  const category = machinery ? 'machinery' : vehicleKindFromText(value) === 'motorcycle' ? 'motorcycle' : vehicleKindFromText(value) === 'car' ? 'car' : null;
   const brand = BRANDS.find((candidate) => new RegExp(`\\b${candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(value)) || null;
   const model = MODEL_HINTS.find((candidate) => new RegExp(`\\b${candidate.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(value))
     || (brand ? new RegExp(`\\b${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b\\s+([A-Za-z0-9-]{3,30})`, 'i').exec(value)?.[1] || null : null);
@@ -86,7 +91,7 @@ function deterministicDraft(text: string): SupplierVehicleDraft {
   const mileageKm = mileageMatch ? normalizeMileageKm(mileageMatch[1], mileageMatch[2] || 'km') : null;
   const color = /\b(?:color|colour)\s*[:=-]\s*([A-Za-z\u0600-\u06ff -]{2,30})/i.exec(value)?.[1] || null;
   const condition = /\b(?:condition|cond\.? )\s*[:=-]\s*([A-Za-z\u0600-\u06ff -]{2,40})/i.exec(value)?.[1] || null;
-  const bodyType = /\b(suv|sedan|saloon|hatchback|coupe|coupé|cabriolet|convertible|pick-?up|double cab|single cab|van|bus|truck|wagon)\b/i.exec(value)?.[1] || null;
+  const bodyType = /\b(suv|sedan|saloon|hatchback|coupe|coupé|cabriolet|convertible|pick-?up|double cab|single cab|van|bus|truck|wagon|excavator|wheel loader|backhoe|bulldozer|dozer|crane|forklift|loader|grader|roller|compactor|driller)\b/i.exec(value)?.[1] || null;
   const stockNo = /(?:stock(?:\s*(?:no\.?|number|#))?|inventory(?:\s*no\.?)?|sku|ref(?:erence)?)\s*[:#-]?\s*([A-Za-z0-9._-]{2,60})/i.exec(value)?.[1] || null;
   const location = /\b(?:location|located in|vehicle location)\s*[:=-]\s*([A-Za-z\u0600-\u06ff -]{2,100})/i.exec(value)?.[1] || null;
   let trim: string | null = null;

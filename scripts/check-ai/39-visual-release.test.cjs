@@ -94,7 +94,7 @@ test('homepage uses evergreen approved inventory without public arrival timestam
   assert.ok(page.includes("category: 'motorcycle', limit: 60, onlyAvailable: true"));
   assert.ok(page.includes('exactImage(vehicle)'));
   assert.ok(component.includes('Featured Vehicles'));
-  assert.ok(component.includes('Buy Cars &amp; Motorcycles'));
+  assert.ok(component.includes('Buy Cars, Motorcycles &amp; Machinery'));
   assert.ok(!page.includes('getNewArrivals'));
   assert.ok(!/last 10 days|Recently added|NEW ARRIVALS|created_at/i.test(page));
 });

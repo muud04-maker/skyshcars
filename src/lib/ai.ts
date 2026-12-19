@@ -367,7 +367,9 @@ async function customerContext(conversationId?: number) {
 async function knowledgeContext(query = '') {
   try {
     const items = await activeKnowledge(12, query);
-    return items.map((x:any)=>({id:Number(x.id),title:x.title,content:x.content,scope:x.scope||'general',version:Number(x.version||1),relevance:Number(x.relevance||0)}));
+    const linked=await import('./agent-control').then(m=>m.linkedWorkKnowledge(query)).catch(()=>[]);
+    const merged=[...linked,...items.filter(x=>!linked.some(y=>Number(y.id)===Number(x.id)))].slice(0,12);
+    return merged.map((x:any)=>({id:Number(x.id),title:x.title,content:x.content,scope:x.scope||'general',version:Number(x.version||1),relevance:Number(x.relevance||0)}));
   } catch { return []; }
 }
 
@@ -554,7 +556,13 @@ export async function salesReply(text: string, conversationId?: number, photoPla
   });
   const recent = pack.recent.length ? pack.recent : past.slice(-CONTEXT_LIMIT);
   const transcript = transcriptLines(recent, CONTEXT_LIMIT).join('\n');
+  const agentGuidance = await import('./agent-control').then(m=>m.activeAgentGuidance('sales')).catch(()=>[]);
+  const workCustomerPlan = conversationId ? await import('./agent-control').then(m=>m.customerWorkGuidance(Number(conversationId))).catch(()=>'') : '';
+  const partnerNote = await import('./partners').then(m=>m.partnerContextForSales(`${text} ${pack.prefsLine} ${transcript.slice(-1200)}`)).catch(()=>'');
   const contextNote = [
+    workCustomerPlan ? 'ADMINISTRATOR-REVIEWED CUSTOMER-SPECIFIC HANDLING PLAN (advisory, not a source of facts; apply only to this customer): '+workCustomerPlan : '',
+    agentGuidance.length ? 'AGENT GUIDANCE (human-approved or verified automatic coaching; authority: human administrator, Supervisor, Work Agent, Sales; advisory and never override verified facts or business/safety rules): '+JSON.stringify(agentGuidance) : '',
+    partnerNote,
     String(opts.note || '').trim(),
     humanRepliesNote(pack.humanReplies).trim(),
     pack.prefsLine ? `Stored customer preferences (never ask for these again): ${pack.prefsLine}.` : '',

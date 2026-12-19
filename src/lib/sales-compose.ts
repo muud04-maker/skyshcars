@@ -25,6 +25,7 @@ import { narrowByYear, namedSpecificModel, narrowToNamedModel } from './ai-rules
 import { decideHold } from './ai-rules/answer-guard';
 import { staffReferenceNote } from './staff-playbook';
 import { setCurrentCar } from './conversation-state';
+import { awarenessNote } from './conversation-awareness';
 
 /** Recent customer wording (for language inheritance when the latest message is short/ambiguous). */
 async function recentCustomerText(conversationId?: number) {
@@ -33,6 +34,16 @@ async function recentCustomerText(conversationId?: number) {
     const past = await history(conversationId, 12);
     return past.filter((m: any) => String(m.sender) === 'customer').slice(-5).map((m: any) => String(m.body || '')).join(' ');
   } catch { return ''; }
+}
+
+async function recentEmotionalContext(conversationId:number|undefined,latest:string){
+  if(!conversationId)return awarenessNote(latest,[],[]);
+  try{
+    const past=await history(conversationId,24);
+    const customer=past.filter((m:any)=>String(m.sender)==='customer').slice(-8).map((m:any)=>String(m.body||''));
+    const ai=past.filter((m:any)=>String(m.sender)==='ai').slice(-5).map((m:any)=>String(m.body||''));
+    return awarenessNote(latest,customer,ai);
+  }catch{return awarenessNote(latest,[],[])}
 }
 
 /** Explicit admin-set preferred language (authoritative when the latest message is ambiguous). */
@@ -149,6 +160,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   }
   // Customer language: latest message -> explicit admin preference -> recent conversation -> English.
   const recent = await recentCustomerText(i.conversationId);
+  const awareness = await recentEmotionalContext(i.conversationId, i.words);
   const preferred = await preferredLanguageOf(i.conversationId);
   const lang: LangCode = await detectCustomerLanguage({ conversationId: i.conversationId, latest: i.words, recent, preferred });
   // Remember the detected language additively (no schema change) so the inbox can show it.
@@ -303,12 +315,12 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         // Any other language: let the model phrase the SAME facts in the customer's language.
         const show = (matched.length ? matched : cars).slice(0, 3).map((v: any) => `${carTitle(v)}${v.price_usd ? ` - $${Number(v.price_usd).toLocaleString()}` : ''}${v.stock_no ? ` (${v.stock_no})` : ''}`);
         const factNote = ` The customer asked about our inventory. Use ONLY these facts: ${matched.length || cars.length} vehicles match, ${cars.length} vehicles are enabled in total. Options: ${show.join('; ') || 'none'}.${modelPhotos ? ' The exact photos of these units are being sent right after your text - say so briefly.' : ''}${!matched.length && inv.bodyType ? ` We have NO ${inv.bodyType} listed: say so honestly and offer to source one.` : ''} Answer in ${languageName(lang)} in 1-2 short sentences and do not invent vehicles, prices or counts.${matched.length ? '' : ' If nothing matches, say so honestly and offer another brand.'}${signalNote ? ` ${signalNote}` : ''} ${policyText}`;
-        const phrased = await salesReply(text, i.conversationId, modelPhotos || photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + factNote + playbook.note + String(i.testNote || '') + ` Reply in ${languageName(lang)}.`, staffAnswer: playbook.refs[0]?.a });
+        const phrased = await salesReply(text, i.conversationId, modelPhotos || photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + factNote + playbook.note + awareness + String(i.testNote || '') + ` Reply in ${languageName(lang)}.`, staffAnswer: playbook.refs[0]?.a });
         return { text: String(phrased || ''), lang, model: AI_MODEL, vehicleId: modelPhotos?.vehicleId || null, photoPlan: modelPhotos || photoPlan, allowedNames: names, needsStaff: (!cars.length) ? 'No AI inventory enabled' : null };
       }
     } catch { /* any lookup problem falls through to the normal (or hold) path */ }
   }
-  const reply = await salesReply(text, i.conversationId, photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + mediaNote + vehicleFactNote + playbook.note + String(i.testNote || '') + (signalNote ? ` ${signalNote}` : '') + ` ${policyText}` + ` Reply in ${languageName(lang)}. Always answer in the customer's own language (the language of their latest message); for a very short "ok"/"yes"/emoji message keep the language already used in this conversation. Never translate stock numbers, prices or URLs.`, staffAnswer: playbook.refs[0]?.a });
+  const reply = await salesReply(text, i.conversationId, photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + mediaNote + vehicleFactNote + playbook.note + awareness + String(i.testNote || '') + (signalNote ? ` ${signalNote}` : '') + ` ${policyText}` + ` Reply in ${languageName(lang)}. Always answer in the customer's own language (the language of their latest message); for a very short "ok"/"yes"/emoji message keep the language already used in this conversation. Never translate stock numbers, prices or URLs.`, staffAnswer: playbook.refs[0]?.a });
   // Part 9: the cars this reply is allowed to remember (used by the invented-history guard).
   const referralHintVehicle = referralHint && (referralHint.brand || referralHint.model)
     ? [{ model_year: referralHint.year || null, brand: referralHint.brand || null, model: referralHint.model || null }]

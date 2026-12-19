@@ -175,6 +175,15 @@ export async function recordLearningEvent(input: {
   const status: LearningStatus = input.status || 'pending';
   const confidence = input.confidence == null ? null : Math.max(0, Math.min(1, Number(input.confidence)));
   const category = LESSON_CATEGORIES.includes(String(input.category) as LessonCategory) ? String(input.category) : categoryForType(type);
+  const lessonText=String(input.lesson||'').trim();
+  const correctionText=String(input.correction||'').trim();
+  if(lessonText||correctionText){
+    const recent=await rows<any>(`SELECT id,event_type,question,correction,lesson FROM ai_learning_events
+      WHERE status=? AND event_type=? ORDER BY id DESC LIMIT 80`,[status,type]).catch(()=>[]);
+    const candidate=`${input.question||''} ${correctionText} ${lessonText}`;
+    const duplicate=recent.find(item=>similarity(candidate,`${item.question||''} ${item.correction||''} ${item.lesson||''}`)>=0.9);
+    if(duplicate)return {ok:true,id:Number(duplicate.id),status,event_type:type,duplicate:true};
+  }
   const [r]: any = await db().execute(
     `INSERT INTO ai_learning_events(conversation_id,customer_id,message_id,question,ai_reply,correction,event_type,reason,lesson,applies_to,payload,status,created_by,confidence,category,evidence_ref,expires_at)
      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
@@ -289,11 +298,13 @@ export async function approvedLessons(limit = 5, query = '') {
       ORDER BY (status='applied') DESC, id DESC LIMIT 80`);
     const text = String(query || '').trim();
     if (!text) return items.slice(0, n);
-    return items.map((item) => ({
+    const ranked=items.map((item) => ({
       ...item,
       relevance: similarity(text, `${item.question || ''} ${item.correction || ''} ${item.lesson || ''}`),
     })).sort((a, b) => b.relevance - a.relevance || Number((b.status || '') === 'applied') - Number((a.status || '') === 'applied') || b.id - a.id)
+      .filter((item) => item.relevance > 0)
       .slice(0, n);
+    return ranked;
   } catch { return []; }
 }
 

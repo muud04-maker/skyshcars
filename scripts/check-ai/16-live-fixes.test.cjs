@@ -256,7 +256,7 @@ test('H11. homepage uses evergreen Available inventory and exposes no arrival da
   assert.ok(home.includes("category: 'car', limit: 60, onlyAvailable: true"), 'homepage loads approved cars');
   assert.ok(home.includes("category: 'motorcycle', limit: 60, onlyAvailable: true"), 'homepage loads approved motorcycles');
   assert.ok(component.includes('Featured Vehicles'), 'evergreen inventory heading present');
-  assert.ok(component.includes('Buy Cars &amp; Motorcycles'), 'approved homepage heading present');
+  assert.ok(component.includes('Buy Cars, Motorcycles &amp; Machinery'), 'approved homepage heading present');
   assert.ok(!home.includes('getNewArrivals'), 'homepage does not use the old arrival window');
   assert.ok(!/last 10 days|Recently added|NEW ARRIVALS|created_at/i.test(home), 'no public arrival-date disclosure');
   assert.ok(home.includes('<SkyCarsHomepage'), 'available inventory is still rendered');

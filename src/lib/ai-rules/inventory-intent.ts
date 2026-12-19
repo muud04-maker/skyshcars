@@ -21,17 +21,24 @@ export const COMMON_BRANDS = [
   'BMW', 'Mercedes', 'Lexus', 'Volkswagen', 'Audi', 'Volvo', 'Chevrolet', 'Peugeot', 'Renault',
   'BYD', 'Chery', 'Geely', 'Haval', 'Changan', 'JAC', 'Dongfeng', 'Foton', 'Sinotruk', 'Howo',
   'Shacman', 'Yamaha', 'Kawasaki', 'Bajaj', 'TVS', 'Land Rover', 'Subaru', 'Skoda',
+  'SANY', 'XCMG', 'Komatsu', 'Hitachi', 'Caterpillar', 'CAT', 'LiuGong', 'Liugong', 'Shantui',
+  'Zoomlion', 'Bobcat', 'Kobelco', 'Doosan', 'JCB', 'Lonking', 'LongGong', 'Sunward',
 ];
 
 // NB: \b does not work for Arabic/CJK script, so non-Latin alternatives are matched without it.
 const WANT_VEHICLE = /(?:\b(?:cars?|vehicles?|automobiles?|inventory|stock|gaari|gaadiid|baabuur\w*)\b)|(?:\u0633\u064a\u0627\u0631\u0627\u062a|\u0645\u0631\u0643\u0628\u0627\u062a|\u8f66|\u6c7d\u8f66)/i;
 const WANT_MOTO = /(?:\b(?:motorcycles?|motorbikes?|bikes?|moto|baaskiil)\b)|(?:\u062f\u0631\u0627\u062c\u0627\u062a|\u6469\u6258\u8f66)/i;
+const WANT_MACHINERY = /\b(?:machinery|heavy machinery|construction equipment|excavators?|earth ?movers?|wheel loaders?|backhoes?|bulldozers?|dozers?|cranes?|forklifts?|graders?|rollers?|compactors?|drillers?)\b/i;
 const EXISTENCE = /(?:\b(?:do you (?:have|sell|got)|have you got|any|is there|are there|ma haysa|ma haysaan|ma jiraa)\b)|(?:\u0647\u0644 \u0644\u062f\u064a\u0643|\u6709\u6ca1\u6709|\u6709\u5417|\u6709\u8f66\u5417)/i;
 const LISTING = /(?:\b(?:what|which|show|list|tell me|maxaad)\b)|(?:\u0645\u0627\u0630\u0627|\u4ec0\u4e48)/i;
 const NOT_INVENTORY = /\b(ship|shipping|deliver|delivery|freight|port|destination|track|tracking|quote|document|invoice|customs)\b/i;
 const BODY_TYPES: [RegExp, string][] = [
   [/\b(suvs?)\b/i, 'suv'], [/\b(sedans?|saloon)\b/i, 'sedan'], [/\b(pick[\s-]?ups?|bakkie|double cab|single cab)\b/i, 'pickup'],
   [/\b(vans?)\b/i, 'van'], [/\b(buses|bus)\b/i, 'bus'], [/\b(trucks?)\b/i, 'truck'],
+  [/\b(excavators?)\b/i, 'excavator'], [/\b(wheel loaders?|loaders?)\b/i, 'wheel loader'],
+  [/\b(backhoes?)\b/i, 'backhoe'], [/\b(bulldozers?|dozers?)\b/i, 'bulldozer'],
+  [/\b(cranes?)\b/i, 'crane'], [/\b(forklifts?)\b/i, 'forklift'], [/\b(graders?)\b/i, 'grader'],
+  [/\b(rollers?|compactors?)\b/i, 'roller'], [/\b(drillers?)\b/i, 'driller'],
 ];
 const TRANSMISSION = /\b(automatic|manual)\b/i;
 const FUEL = /\b(petrol|diesel|hybrid|electric|ev|gasoline)\b/i;
@@ -54,7 +61,8 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
   if (NOT_INVENTORY.test(t)) return null; // shipping / tracking / documents keep their own path
   const brand = findBrand(t, knownBrands);
   const moto = WANT_MOTO.test(t);
-  const wantsVehicle = moto || WANT_VEHICLE.test(t);
+  const machinery = WANT_MACHINERY.test(t);
+  const wantsVehicle = moto || machinery || WANT_VEHICLE.test(t);
   const body = BODY_TYPES.find(([re]) => re.test(t));
   const price = PRICE.exec(t);
   const maxPrice = price ? Number(String(price[1] || price[3] || '').replace(/,/g, '')) * ((price[2] || price[4]) ? 1000 : 1) : undefined;
@@ -65,6 +73,7 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
   if (maxPrice && Number.isFinite(maxPrice)) return { kind: 'budget', maxPrice };
   if (body) return { kind: 'category', bodyType: body[1] };
   if (moto) return { kind: 'category', category: 'motorcycle' };
+  if (machinery) return { kind: 'category', category: 'machinery' };
   if (wantsVehicle) return { kind: EXISTENCE.test(t) && !LISTING.test(t) ? 'exists' : 'list' };
   if (transmission) return { kind: 'filter', transmission };
   if (fuel) return { kind: 'filter', fuel };
@@ -78,6 +87,7 @@ export function filterInventory(cars: InvCar[], intent: InventoryIntent): InvCar
   const out = (cars || []).filter((c) => {
     if (intent.brand && !has(c.brand, intent.brand)) return false;
     if (intent.category === 'motorcycle' && String(c.category || '') !== 'motorcycle') return false;
+    if (intent.category === 'machinery' && String(c.category || '') !== 'machinery') return false;
     if (intent.bodyType && !matchesBodyType(c, intent.bodyType)) return false;
     if (intent.maxPrice != null && !(Number(c.price_usd) > 0 && Number(c.price_usd) <= intent.maxPrice)) return false;
     if (intent.transmission && !has(c.transmission, intent.transmission)) return false;
@@ -161,7 +171,7 @@ export function inventoryAnswer(intent: InventoryIntent, cars: InvCar[], lang: s
   const totalAi = opts.totalAi == null ? cars.length : Number(opts.totalAi);
   if (!totalAi) return { text: T.zero[L], needsStaff: true };            // nothing enabled: honest, ask staff
   const n = cars.length;
-  const noun = intent.category === 'motorcycle' ? 'motorcycles' : 'vehicles';
+  const noun = intent.category === 'motorcycle' ? 'motorcycles' : intent.category === 'machinery' ? 'machines' : 'vehicles';
   if (intent.kind === 'brand' && !n) return { text: T.brandNo[L](String(intent.brand)), needsStaff: false };
   // A body type we do not stock (e.g. "do you have pick up"): say so honestly and offer sourcing -
   // never "Let me confirm" and never "Yes, we have N vehicles".

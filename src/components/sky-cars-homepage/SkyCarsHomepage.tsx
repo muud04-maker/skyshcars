@@ -21,7 +21,7 @@ export type SkyVehicle = {
   imageUrl: string;
   href: string;
   summary: string;
-  category: 'Cars' | 'Motorcycles';
+  category: 'Cars' | 'Motorcycles' | 'Machinery';
 };
 
 export type ApprovedCustomerReview = {
@@ -127,6 +127,7 @@ export default function SkyCarsHomepage({
           <select name="category" aria-label="Department" defaultValue="car" className={styles.searchDept}>
             <option value="car">Cars</option>
             <option value="motorcycle">Motorcycles</option>
+            <option value="machinery">Machinery</option>
           </select>
           <input name="q" aria-label="Search vehicles" placeholder="Search brand, model, year or stock number" />
           <button type="submit" aria-label="Search"><Search size={23} strokeWidth={2.2} /></button>
@@ -142,6 +143,7 @@ export default function SkyCarsHomepage({
       <nav className={styles.nav} aria-label="Main navigation">
         <a href="/cars">Cars <ChevronDown /></a>
         <a href="/motorcycles">Motorcycles <ChevronDown /></a>
+        <a href="/vehicles?category=machinery">Machinery <ChevronDown /></a>
         <a href="/vehicles?body=SUV">SUVs <ChevronDown /></a>
         <a href="/vehicles?body=pickup">Pickups <ChevronDown /></a>
         <a href={shippingUrl}>Shipping</a>
@@ -153,7 +155,7 @@ export default function SkyCarsHomepage({
       <section className={styles.hero}>
         {heroImageUrl && <img src={heroImageUrl} alt={heroVehicleTitle} fetchPriority="high" />}
         <div className={styles.heroText}>
-          <h1>Buy Cars &amp; Motorcycles<br /><span>from China</span></h1>
+          <h1>Buy Cars, Motorcycles &amp; Machinery<br /><span>from China</span></h1>
           <p>Verified vehicles, competitive prices, and full export support to Africa and worldwide.</p>
           <div className={styles.heroButtons}>
             <a className={styles.primaryButton} href={inventoryUrl}>Browse Vehicles <span aria-hidden="true">&rarr;</span></a>
@@ -170,7 +172,7 @@ export default function SkyCarsHomepage({
       </section>
 
       {collections.length ? <section className={styles.collections} aria-label="Browse the inventory">
-        {collections.slice(0, 4).map((c) => <CollectionCard key={c.title} c={c} />)}
+        {collections.slice(0, 5).map((c) => <CollectionCard key={c.title} c={c} />)}
       </section> : null}
 
       <section className={styles.featured}>
@@ -182,6 +184,7 @@ export default function SkyCarsHomepage({
           ? <>
             <VehicleRow title="Motorcycles" href="/motorcycles" items={vehicles.filter((v) => v.category === 'Motorcycles')} />
             <VehicleRow title="Cars" href="/cars" items={vehicles.filter((v) => v.category === 'Cars')} />
+            <VehicleRow title="Heavy Machinery" href="/vehicles?category=machinery" items={vehicles.filter((v) => v.category === 'Machinery')} />
           </>
           : <p className={styles.empty}>No available vehicles with a verified photo and selling price are currently listed.</p>}
       </section>

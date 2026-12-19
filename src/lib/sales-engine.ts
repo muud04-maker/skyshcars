@@ -45,6 +45,7 @@ const deps: EngineDeps = {
     return Number(r?.n || 0) === 0;
   },
   lastOutboundBody: async (id, beforeId) => (await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender IN ('ai','human') AND id<? ORDER BY id DESC LIMIT 1`, [id, beforeId]))?.body || null,
+  lastAiBody: async (id, beforeId) => (await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender='ai' AND id<? ORDER BY id DESC LIMIT 1`, [id, beforeId]))?.body || null,
   hasNewerCustomerMessage: async (id, afterId) => !!(await one<any>(`SELECT id FROM messages WHERE conversation_id=? AND sender='customer' AND direction='inbound' AND id>? AND created_at >= (NOW() - INTERVAL ${STALE_HOURS} HOUR) LIMIT 1`, [id, afterId])),
   markAnswered: (id, through) => markAnswered(id, through),
   channelReady: conv => conv.channel === 'whatsapp' ? whatsappConfigured() : conv.channel === 'facebook',

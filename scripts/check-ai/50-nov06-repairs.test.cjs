@@ -85,7 +85,7 @@ test('public marketplace homepage uses the supplied orange, white and black resp
   assert.match(css, /--ink:\s*#111111/);
   assert.match(css, /background:\s*#fff/);
   assert.match(css, /@media \(max-width: 620px\)/);
-  assert.match(component, /Buy Cars &amp; Motorcycles/);
+  assert.match(component, /Buy Cars, Motorcycles &amp; Machinery/);
   assert.match(component, /Featured Vehicles/);
   assert.match(component, /Shipping to Africa/);
   assert.match(component, /What Our Customers Say/);

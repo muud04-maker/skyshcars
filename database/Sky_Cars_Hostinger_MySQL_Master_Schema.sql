@@ -695,6 +695,77 @@ ALTER TABLE customers ADD COLUMN IF NOT EXISTS follow_up_at DATETIME NULL;
 ALTER TABLE ai_ad_campaigns ADD COLUMN IF NOT EXISTS ai_instructions TEXT NULL;
 ALTER TABLE ai_ad_campaigns ADD COLUMN IF NOT EXISTS priority INT NOT NULL DEFAULT 0;
 
+-- Verified partner/country directory used by the customer-facing sales AI.
+CREATE TABLE IF NOT EXISTS skycars_partners (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ name VARCHAR(191) NOT NULL, company VARCHAR(191) NULL,
+ partner_type VARCHAR(60) NOT NULL DEFAULT 'supplier', contact_person VARCHAR(191) NULL,
+ phone VARCHAR(60) NULL, whatsapp VARCHAR(60) NULL, email VARCHAR(191) NULL,
+ country VARCHAR(120) NULL, city VARCHAR(120) NULL,
+ service_countries TEXT NULL, categories TEXT NULL, brands TEXT NULL, ports TEXT NULL,
+ languages VARCHAR(191) NULL, customer_summary TEXT NULL, private_notes TEXT NULL,
+ share_contact BOOLEAN NOT NULL DEFAULT FALSE, active BOOLEAN NOT NULL DEFAULT TRUE,
+ verified_at DATETIME NULL, created_by VARCHAR(191) NULL, updated_by VARCHAR(191) NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX idx_partner_active(active,country), INDEX idx_partner_type(partner_type,active)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- AI Agent V2: Supervisor AI supervises Work Agent AI, which manages the existing Sales AI.
+-- The two new agents start disabled. Sales AI remains independent and customer-facing.
+CREATE TABLE IF NOT EXISTS agent_control_settings (
+ agent VARCHAR(20) PRIMARY KEY, enabled BOOLEAN NOT NULL DEFAULT FALSE,
+ updated_by VARCHAR(191) NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO agent_control_settings(agent,enabled) VALUES ('sales',1),('work',0),('supervisor',0);
+CREATE TABLE IF NOT EXISTS agent_control_guidance (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, source VARCHAR(20) NOT NULL, target VARCHAR(20) NOT NULL,
+ body TEXT NOT NULL, evidence TEXT NULL, status VARCHAR(20) NOT NULL DEFAULT 'pending',
+ created_by VARCHAR(191) NOT NULL, reviewed_by VARCHAR(191) NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, reviewed_at DATETIME NULL, INDEX(target,status,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS agent_control_runs (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, agent VARCHAR(20) NOT NULL, status VARCHAR(20) NOT NULL,
+ snapshot JSON NOT NULL, report TEXT NULL, created_by VARCHAR(191) NOT NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(agent,id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS agent_control_followups (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, conversation_id BIGINT UNSIGNED NOT NULL,
+ customer_id BIGINT UNSIGNED NOT NULL, recipient VARCHAR(20) NOT NULL, anchor_id BIGINT UNSIGNED NOT NULL,
+ kind VARCHAR(20) NOT NULL, status VARCHAR(20) NOT NULL DEFAULT 'draft',
+ template_name VARCHAR(191) NULL, template_language VARCHAR(20) NULL, template_body TEXT NULL, template_hash CHAR(64) NULL,
+ approved_by VARCHAR(191) NULL, external_id VARCHAR(191) NULL, detail VARCHAR(500) NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_recipient_anchor(recipient,anchor_id), INDEX(status,id), INDEX(recipient,status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS agent_work_customer_controls (
+ customer_id BIGINT UNSIGNED PRIMARY KEY, contact_state VARCHAR(20) NOT NULL DEFAULT 'active',
+ staff_plan TEXT NULL, ai_plan TEXT NULL, plan_anchor BIGINT UNSIGNED NULL, updated_by VARCHAR(191) NULL,
+ updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS agent_work_policy (
+ id TINYINT PRIMARY KEY, auto_coaching BOOLEAN NOT NULL DEFAULT TRUE,
+ auto_dispatch BOOLEAN NOT NULL DEFAULT FALSE, supervisor_hold BOOLEAN NOT NULL DEFAULT FALSE,
+ hold_reason VARCHAR(500) NULL, updated_by VARCHAR(191) NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT IGNORE INTO agent_work_policy(id) VALUES(1);
+CREATE TABLE IF NOT EXISTS agent_work_coaching (
+ rule_code VARCHAR(50) PRIMARY KEY, body TEXT NOT NULL, metric_key VARCHAR(80) NOT NULL,
+ evidence_value BIGINT NULL, state VARCHAR(20) NOT NULL DEFAULT 'active',
+ updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS agent_work_knowledge_links (
+ knowledge_id BIGINT UNSIGNED PRIMARY KEY, version INT UNSIGNED NOT NULL,
+ state VARCHAR(20) NOT NULL DEFAULT 'active', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS agent_control_jobs (
+ job VARCHAR(50) NOT NULL, run_day DATE NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ PRIMARY KEY(job,run_day)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS agent_control_audit (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, actor VARCHAR(191) NOT NULL, action VARCHAR(80) NOT NULL,
+ entity VARCHAR(191) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, INDEX(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- V36 Telegram HTTPS webhook automation. All tables are additive; existing V35 inventory and
 -- media are reused through inventory_import_items, vehicles and vehicle_media.
 CREATE TABLE IF NOT EXISTS telegram_updates (

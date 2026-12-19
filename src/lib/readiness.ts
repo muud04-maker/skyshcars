@@ -73,8 +73,8 @@ export async function launchReadiness(){
   add({id:'wa_signature',area:'WhatsApp AI',label:'Webhook signature check',status:wa.signatureMode==='secure'?'ok':wa.signatureMode==='monitor'?(mismatches?'warn':'ok'):'warn',needs:wa.signatureMode==='compatibility'?['WHATSAPP_APP_SECRET']:[],
     detail:wa.signatureMode==='secure'?'Enforced — unsigned requests are rejected.':wa.signatureMode==='monitor'?`Checked, not enforced. ${mismatches} mismatch(es) in 7 days.${mismatches?' Check WHATSAPP_APP_SECRET before enforcing.':' Safe to set REQUIRE_WHATSAPP_SIGNATURE=true.'}`:`Not checked (messages still accepted). ${needsText(['WHATSAPP_APP_SECRET'])}`});
   add({id:'ai',area:'WhatsApp AI',label:'AI sales model (DeepSeek)',status:ai.ok?'ok':has('DEEPSEEK_API_KEY')?'fail':'warn',needs:has('DEEPSEEK_API_KEY')?[]:['DEEPSEEK_API_KEY'],detail:ai.detail});
-  const mediaMissing=missing('MEDIA_AI_API_KEY|OPENAI_API_KEY');
-  add({id:'media_ai',area:'WhatsApp AI',label:'Voice notes & photo understanding',status:mediaMissing.length?'info':'ok',needs:mediaMissing,detail:mediaMissing.length?`Optional — voice notes and customer photos go to a human. ${needsText(mediaMissing)}`:'Configured.'});
+  const mediaMissing=missing('DEEPSEEK_API_KEY|MEDIA_AI_API_KEY|OPENAI_API_KEY');
+  add({id:'media_ai',area:'WhatsApp AI',label:'DeepSeek voice notes & picture understanding',status:mediaMissing.length?'warn':'ok',needs:mediaMissing,detail:mediaMissing.length?`Voice notes and customer pictures require a media-capable provider key. ${needsText(mediaMissing)}`:'Configured through the DeepSeek media-capable API. Image and audio requests use the configured DeepSeek model names.'});
 
   // Facebook
   const fbMissing=missing('META_PAGE_ID','META_PAGE_ACCESS_TOKEN|META_USER_ACCESS_TOKEN');
