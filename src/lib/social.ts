@@ -8,7 +8,7 @@ import { GRAPH as FB_GRAPH, fbPageId, facebookConfigured, graphError, resolvePag
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://skyshcars.com').replace(/\/$/, '');
 const GRAPH_VERSION = process.env.META_GRAPH_VERSION || process.env.WHATSAPP_GRAPH_VERSION || 'v26.0';
 const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`;
-const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
 
 export type SocialSettings = {
   facebook_auto: boolean;
@@ -215,6 +215,7 @@ async function aiCaption(v: any) {
   try {
     const r = await axios.post('https://api.deepseek.com/chat/completions', {
       model: MODEL,
+      thinking: { type: 'disabled' },
       temperature: 0.15,
       max_tokens: 220,
       messages: [

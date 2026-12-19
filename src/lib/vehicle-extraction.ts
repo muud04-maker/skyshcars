@@ -2,7 +2,7 @@ import axios from 'axios';
 import { normalizeMileageKm, normalizePrice } from './inventory-identity-rules';
 import { vehicleKindFromText } from './telegram-association';
 
-const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
 const MAX_TEXT = 20000;
 const CATEGORIES = ['car', 'motorcycle', 'truck', 'van', 'bus', 'machinery', 'other'];
 
@@ -222,7 +222,7 @@ ${JSON.stringify(imageDescriptions.slice(0, 6))}
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const response = await axios.post('https://api.deepseek.com/chat/completions', {
-        model: MODEL, temperature: 0, max_tokens: 1600,
+        model: MODEL, thinking: { type: 'disabled' }, temperature: 0, max_tokens: 1600,
         response_format: { type: 'json_object' },
         messages: [{ role: 'user', content: prompt }],
       }, {

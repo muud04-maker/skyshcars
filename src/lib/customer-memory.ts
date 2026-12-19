@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { db, one, rows } from './db';
 
-const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
 
 /*
   Persistent memory of one person. It combines their direct chats (messages table, every channel)
@@ -72,7 +72,7 @@ export async function refreshCustomerMemoryById(customerId: number) {
   const groupText = group.length ? `\n\nWhat this person wrote in Sky Cars WhatsApp groups (public group chat, not a private conversation):\n${groupLines(group).join('\n')}` : '';
   const prompt = `Read this Sky Cars customer history and return ONLY compact JSON with keys: summary, preferred_brands (array), preferred_models (array), budget_usd (number|null), destination_country (string|null), destination_port (string|null), preferred_language (string|null), last_vehicle_stock_no (string|null), purchase_intent (string|null). The summary must say what they asked in groups and in direct chat. Do not invent facts. Preserve human staff decisions.\n\nDirect conversation:\n${transcript || '(none yet)'}${groupText}`;
   try {
-    const r = await axios.post('https://api.deepseek.com/chat/completions', { model: MODEL, temperature: 0, max_tokens: 600, messages: [{ role: 'user', content: prompt }] }, { headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 20000 });
+    const r = await axios.post('https://api.deepseek.com/chat/completions', { model: MODEL, thinking: { type: 'disabled' }, temperature: 0, max_tokens: 600, messages: [{ role: 'user', content: prompt }] }, { headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 20000 });
     const text = String(r.data.choices?.[0]?.message?.content || '').trim().replace(/^```json\s*/i, '').replace(/```$/, '').trim();
     const parsed = JSON.parse(text);
     const stock = String(parsed.last_vehicle_stock_no || '').trim() || null;

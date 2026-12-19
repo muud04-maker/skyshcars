@@ -15,7 +15,7 @@ import { getState, saveSlots } from './conversation-state';
 import { DEFAULT_GROUP_LINK, DEFAULT_GROUP_NAME } from './ai-rules/welcome';
 import { detectLanguageCode, isHardcodedLang, languageName, needsModelClassification, parseClassifierResult, preferredToCode } from './ai-rules/language';
 
-const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
 const SITE = () => (process.env.NEXT_PUBLIC_SITE_URL || 'https://skyshcars.com').replace(/\/$/, '');
 
 let ready: Promise<void> | null = null;
@@ -36,7 +36,7 @@ async function deepseek(messages: any[], maxTokens = 60): Promise<string | null>
   if (!key) return null;
   try {
     const r = await axios.post('https://api.deepseek.com/chat/completions',
-      { model: MODEL, temperature: 0, max_tokens: maxTokens, messages },
+      { model: MODEL, thinking: { type: 'disabled' }, temperature: 0, max_tokens: maxTokens, messages },
       { headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, timeout: 20000 });
     return r.data?.choices?.[0]?.message?.content?.trim() || null;
   } catch (e: any) { console.error('LANG_MODEL_FAILED', e?.response?.status || e?.message || e); return null; }

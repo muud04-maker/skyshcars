@@ -26,7 +26,7 @@ import { weakDailyHints } from './sales-patterns';
 */
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://skyshcars.com').replace(/\/$/, '');
-const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+const MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-flash';
 
 const STOP = new Set(('a an the and or but is are was were be do does did have has had you your we our i me my it its this that these those ' +
   'what which who how much many price prices cost costs usd dollar dollars car cars vehicle vehicles motorcycle motorcycles bike bikes moto ' +
@@ -577,7 +577,7 @@ export async function salesReply(text: string, conversationId?: number, photoPla
   ];
   try{
     const r = await axios.post('https://api.deepseek.com/chat/completions',
-      { model: MODEL, temperature: 0.2, max_tokens: 650, messages },
+      { model: MODEL, thinking: { type: 'disabled' }, temperature: 0.2, max_tokens: 650, messages },
       { headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 25000 });
     const answer = r.data.choices?.[0]?.message?.content?.trim() || null;
     if (conversationId) { try { await refreshCustomerMemory(conversationId); } catch {} }
