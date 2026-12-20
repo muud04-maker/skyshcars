@@ -128,16 +128,16 @@ function dailyCap(name: string, fallback: number) {
   return Number.isFinite(value) && value >= 0 ? Math.min(100, value) : fallback;
 }
 
-async function workAiBudget(state: any, cooldownMinutes: number) {
-  const cap = dailyCap('AGENT_AUTO_WORK_DAILY_CAP', 12);
+async function workAiBudget(state: any, cooldownMinutes: number, capOverride?: number) {
+  const cap = capOverride == null ? dailyCap('AGENT_AUTO_WORK_DAILY_CAP', 12) : Math.max(0, Math.min(100, Math.floor(capOverride)));
   const last = state?.last_work_ai_at ? new Date(state.last_work_ai_at).getTime() : 0;
   const day = new Date().toISOString().slice(0, 10);
   const used = String(state?.work_ai_day || '').slice(0, 10) === day ? Number(state?.work_ai_count || 0) : 0;
   return used < cap && (!last || Date.now() - last >= cooldownMinutes * 60_000);
 }
 
-async function supervisorAiBudget(state: any, cooldownMinutes: number) {
-  const cap = dailyCap('AGENT_AUTO_SUPERVISOR_DAILY_CAP', 6);
+async function supervisorAiBudget(state: any, cooldownMinutes: number, capOverride?: number) {
+  const cap = capOverride == null ? dailyCap('AGENT_AUTO_SUPERVISOR_DAILY_CAP', 6) : Math.max(0, Math.min(100, Math.floor(capOverride)));
   const last = state?.last_supervisor_ai_at ? new Date(state.last_supervisor_ai_at).getTime() : 0;
   const day = new Date().toISOString().slice(0, 10);
   const used = String(state?.supervisor_ai_day || '').slice(0, 10) === day ? Number(state?.supervisor_ai_count || 0) : 0;
@@ -207,7 +207,7 @@ export async function executePendingWorkCommands(actor = 'automatic-work-executo
   return { processed: results.length, results };
 }
 
-async function processQueuedWorkSignals(state: any, limit: number) {
+async function processQueuedWorkSignals(state: any, limit: number, cooldownMinutes = 5, capOverride?: number) {
   await db().execute(`UPDATE agent_supervision_queue SET status='pending',available_at=NOW()
     WHERE status='processing' AND processed_at IS NULL AND created_at<NOW()-INTERVAL 10 MINUTE`).catch(()=>null);
   const events = await rows<any>(`SELECT * FROM agent_supervision_queue
@@ -215,7 +215,7 @@ async function processQueuedWorkSignals(state: any, limit: number) {
       AND attempts<3 ORDER BY priority DESC,id ASC LIMIT ${Math.max(1, Math.min(5, limit))}`);
   const results: any[] = [];
   for (const event of events) {
-    if (!await workAiBudget(state, 5)) break;
+    if (!await workAiBudget(state, cooldownMinutes, capOverride)) break;
     await db().execute('UPDATE agent_supervision_queue SET status=?,attempts=attempts+1 WHERE id=?', ['processing', Number(event.id)]);
     try {
       const jobId = await createWorkflowJob({
@@ -240,13 +240,13 @@ async function processQueuedWorkSignals(state: any, limit: number) {
   return results;
 }
 
-async function processSupervisorEscalations(state: any, limit: number) {
+async function processSupervisorEscalations(state: any, limit: number, cooldownMinutes = 10, capOverride?: number) {
   const jobs = await rows<any>(`SELECT * FROM agent_workflow_jobs
     WHERE status='supervisor_review' AND created_at>=NOW()-INTERVAL 3 DAY
     ORDER BY priority DESC,id ASC LIMIT ${Math.max(1, Math.min(4, limit))}`);
   const results: any[] = [];
   for (const job of jobs) {
-    if (!await supervisorAiBudget(state, 10)) break;
+    if (!await supervisorAiBudget(state, cooldownMinutes, capOverride)) break;
     try {
       const result = await runSupervisorAgent({ jobId: Number(job.id), actor: 'automatic-supervisor' });
       await markSupervisorAiUsed();
@@ -266,11 +266,18 @@ export async function processAutomaticSupervision(opts: { workLimit?: number; su
   try {
     const commands = await executePendingWorkCommands().catch(e => ({ error: String(e?.message || e) }));
     const state = await one<any>('SELECT * FROM agent_supervision_state WHERE id=1');
+    const policy = await import('./agent-control').then(m => m.workPolicy()).catch(() => null);
+    const limits = {
+      workCooldownMinutes: Number(policy?.work_cooldown_minutes ?? 5),
+      workDailyCap: Number(policy?.work_daily_cap ?? dailyCap('AGENT_AUTO_WORK_DAILY_CAP', 12)),
+      supervisorCooldownMinutes: Number(policy?.supervisor_cooldown_minutes ?? 10),
+      supervisorDailyCap: Number(policy?.supervisor_daily_cap ?? dailyCap('AGENT_AUTO_SUPERVISOR_DAILY_CAP', 6)),
+    };
     const workLimit = Math.max(0, Math.min(4, Number(opts.workLimit ?? 1)));
     const supervisorLimit = Math.max(0, Math.min(3, Number(opts.supervisorLimit ?? 1)));
-    const work = workLimit ? await processQueuedWorkSignals(state, workLimit) : [];
-    const supervisor = supervisorLimit ? await processSupervisorEscalations(state, supervisorLimit) : [];
-    return { ok: true, commands, work, supervisor };
+    const work = workLimit ? await processQueuedWorkSignals(state, workLimit, limits.workCooldownMinutes, limits.workDailyCap) : [];
+    const supervisor = supervisorLimit ? await processSupervisorEscalations(state, supervisorLimit, limits.supervisorCooldownMinutes, limits.supervisorDailyCap) : [];
+    return { ok: true, commands, work, supervisor, limits };
   } finally {
     await db().execute('UPDATE agent_supervision_state SET locked_until=NULL WHERE id=1').catch(() => null);
   }
@@ -282,9 +289,12 @@ export async function automaticSupervisionStatus() {
     one<any>('SELECT locked_until,last_work_ai_at,last_supervisor_ai_at,work_ai_day,work_ai_count,supervisor_ai_day,supervisor_ai_count FROM agent_supervision_state WHERE id=1'),
     rows<any>(`SELECT status,COUNT(*) n FROM agent_supervision_queue GROUP BY status`).catch(() => []),
   ]);
+  const policy = await import('./agent-control').then(m => m.workPolicy()).catch(() => null);
   return {
     state, pending: Object.fromEntries(queue.map((r: any) => [String(r.status), Number(r.n)])),
-    workDailyCap: dailyCap('AGENT_AUTO_WORK_DAILY_CAP', 12),
-    supervisorDailyCap: dailyCap('AGENT_AUTO_SUPERVISOR_DAILY_CAP', 6),
+    workDailyCap: Number(policy?.work_daily_cap ?? dailyCap('AGENT_AUTO_WORK_DAILY_CAP', 12)),
+    supervisorDailyCap: Number(policy?.supervisor_daily_cap ?? dailyCap('AGENT_AUTO_SUPERVISOR_DAILY_CAP', 6)),
+    workCooldownMinutes: Number(policy?.work_cooldown_minutes ?? 5),
+    supervisorCooldownMinutes: Number(policy?.supervisor_cooldown_minutes ?? 10),
   };
 }

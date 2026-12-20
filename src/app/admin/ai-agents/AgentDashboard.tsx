@@ -87,6 +87,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
   const [scopeConversationId, setScopeConversationId] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editBody, setEditBody] = useState('');
+  const [limitDraft, setLimitDraft] = useState({ work_cooldown_minutes: '5', work_daily_cap: '12', supervisor_cooldown_minutes: '10', supervisor_daily_cap: '6' });
 
   async function load() {
     try {
@@ -94,6 +95,8 @@ export default function AgentDashboard({ view }: { view: Role }) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to load workspace');
       setData(result);
+      const lp = result.policy || {};
+      setLimitDraft({ work_cooldown_minutes: String(lp.work_cooldown_minutes ?? 5), work_daily_cap: String(lp.work_daily_cap ?? 12), supervisor_cooldown_minutes: String(lp.supervisor_cooldown_minutes ?? 10), supervisor_daily_cap: String(lp.supervisor_daily_cap ?? 6) });
     } catch (e: any) {
       setError(e.message || 'Unable to load workspace');
     }
@@ -272,6 +275,13 @@ export default function AgentDashboard({ view }: { view: Role }) {
           <div className="agentMetric"><span>Supervisor auto-approval</span><b>{data.policy?.auto_approve_high ? 'High-priority only' : 'Disabled'}</b>{view !== 'sales' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('work_policy', { key: 'auto_approve_high', value: !data.policy.auto_approve_high })}>{data.policy?.auto_approve_high ? 'Turn off' : 'Enable for verified high priority'}</button>}<small>Only verified high-likelihood customers with consent, template, Work approval and no Supervisor hold can become approved automatically.</small></div>
           <div className="agentMetric"><span>Supervisor safety hold</span><b>{data.policy?.supervisor_hold ? 'Held' : 'Clear'}</b><small>{data.policy?.hold_reason}</small>{view !== 'sales' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('work_policy', { key: 'supervisor_hold', value: !data.policy.supervisor_hold })}>{data.policy?.supervisor_hold ? 'Clear after reconciliation' : 'Hold autonomous actions'}</button>}</div>
         </div>
+        {view !== 'sales' && <div className="agentCommand" style={{ marginTop: 12 }}>
+          <label>Work cooldown (minutes)<input type="number" min={0} max={1440} value={limitDraft.work_cooldown_minutes} onChange={e => setLimitDraft({ ...limitDraft, work_cooldown_minutes: e.target.value })} /></label>
+          <label>Work analyses per day<input type="number" min={0} max={100} value={limitDraft.work_daily_cap} onChange={e => setLimitDraft({ ...limitDraft, work_daily_cap: e.target.value })} /></label>
+          <label>Supervisor cooldown (minutes)<input type="number" min={0} max={1440} value={limitDraft.supervisor_cooldown_minutes} onChange={e => setLimitDraft({ ...limitDraft, supervisor_cooldown_minutes: e.target.value })} /></label>
+          <label>Supervisor analyses per day<input type="number" min={0} max={100} value={limitDraft.supervisor_daily_cap} onChange={e => setLimitDraft({ ...limitDraft, supervisor_daily_cap: e.target.value })} /></label>
+          <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('automation_limits', limitDraft)}>Save AI cost limits</button>
+        </div>}
         {view !== 'sales' && <div className="agentActions" style={{ marginTop: 12 }}>
           <button className="agentButton secondary" disabled={!!busy || !isActive('work') || !isActive('supervisor') || !data.policy?.auto_coaching || data.policy?.supervisor_hold} onClick={() => void act('sync_coaching')}>Verify &amp; update Sales AI now</button>
           <button className="agentButton secondary" disabled={!!busy || !isActive('supervisor')} onClick={() => void act('supervisor_check')}>Run Supervisor safety check</button>

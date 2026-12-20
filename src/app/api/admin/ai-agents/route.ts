@@ -1,6 +1,6 @@
 // Owner/admin-only control plane for Supervisor, Work and Sales agent workspaces.
 import { getAdminSession } from '../../../../lib/admin';
-import { ensureAgentControl, controlDashboard, setEnabled, runAgent, createGuidance, reviewGuidance, updateGuidance, escalateGuidance, supersedeGuidance, verifyGuidance, commandTimeline, scanFollowups, approveFollowup, cancelFollowup, sendApprovedFollowup,workCustomerQueue,workCustomerDetail,setCustomerContact,saveCustomerPlan,analyzeWorkCustomer,setWorkPolicy,revokeCoaching,reconcileWorkDelivery,prepareCustomerFollowup,syncCoaching,snapshot,supervisorSafetyCheck,workCustomerMessages,revokeWorkKnowledge,updateWorkKnowledge } from '../../../../lib/agent-control';
+import { ensureAgentControl, controlDashboard, setEnabled, runAgent, createGuidance, reviewGuidance, updateGuidance, escalateGuidance, supersedeGuidance, verifyGuidance, commandTimeline, scanFollowups, approveFollowup, cancelFollowup, sendApprovedFollowup,workCustomerQueue,workCustomerDetail,setCustomerContact,saveCustomerPlan,analyzeWorkCustomer,setWorkPolicy,revokeCoaching,reconcileWorkDelivery,prepareCustomerFollowup,syncCoaching,snapshot,supervisorSafetyCheck,workCustomerMessages,revokeWorkKnowledge,updateWorkKnowledge,setAutomationLimits } from '../../../../lib/agent-control';
 import { homepageHighlightCandidates,setHomepageHighlight } from '../../../../lib/homepage-highlights';
 import { isAgent } from '../../../../lib/agent-control-rules';
 import { one } from '../../../../lib/db';
@@ -94,6 +94,8 @@ export async function POST(req: Request) {
       case 'work_policy':
         if(!['auto_coaching','auto_dispatch','auto_approve_high','supervisor_hold'].includes(b.key)||typeof b.value!=='boolean')throw new Error('Invalid policy');
         await setWorkPolicy(b.key,b.value,actor);break;
+      case 'automation_limits':
+        return json({ok:true,limits:await setAutomationLimits(b,actor)});
       case 'sync_coaching':
         return json({ok:true,...await syncCoaching((await snapshot()).metrics,actor)});
       case 'supervisor_check':

@@ -37,6 +37,7 @@
     "src/lib/customer-qualification.ts",
     "src/lib/agent-workflow.ts",
     "src/lib/automatic-supervision-rules.ts",
+    "src/lib/command-verification-rules.ts",
     "src/lib/automatic-supervision.ts",
     "src/lib/agents/model.ts",
     "src/lib/agents/sales-agent.ts",
