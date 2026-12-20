@@ -18,7 +18,7 @@ export async function autoPublishWhatsAppImport(id: number) {
   const isGroup = await isGroupAllowed(gname, gid).catch(() => false);
   const isSupplier = !isGroup && await isSupplierContactAllowed(gname, gid).catch(() => false);
   if (!isGroup && !isSupplier) return { ok: false, skipped: 'Source is not an authorized WhatsApp group or supplier' };
-  const media: any = await one<any>(`SELECT COUNT(*) n, SUM(blob_name IS NOT NULL AND url LIKE '/media/%') verified FROM inventory_import_media WHERE import_item_id=?`, [Number(id)]);
+  const media: any = await one<any>(`SELECT COUNT(*) n, SUM(url LIKE '/media/%') verified FROM inventory_import_media WHERE import_item_id=?`, [Number(id)]);
   const decision = decideTelegramAutoPublish({
     association_status: item.association_status, match_status: item.match_status, duplicate_risk: item.duplicate_risk,
     review_status: item.review_status, extraction_confidence: item.extraction_confidence, extraction_quality: p.extraction_quality || null,
