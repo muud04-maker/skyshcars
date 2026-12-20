@@ -21,7 +21,7 @@ import { buyingSignal, needsHumanNow, signalNextStep, signalStaffReason } from '
 import { flagForStaff } from './conversation-state';
 import { createTask } from './staff-tasks';
 import { DEFAULT_POLICY, getBusinessPolicy, policyNote } from './business-policy';
-import { isGenericOnly, normalize } from './ai-rules/match';
+import { isGenericOnly, normalize, matchVehicles } from './ai-rules/match';
 import { planPhotosForVehicles } from './whatsapp-photos';
 import { yearsIn, namedSpecificModel, narrowToNamedModel, sameModel } from './ai-rules/photo-pick';
 import { decideHold } from './ai-rules/answer-guard';
@@ -179,6 +179,20 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   const referralContext: ComposeIn = { ...i, referral: i.referral || !!referralHint, referralHint };
   let photoPlan = i.dryRun ? null : await planPhotos(text, i.conversationId).catch(() => null);
   let adVehicle:any=null; if (i.words) { try { adVehicle=await import('./ad-campaigns').then(m=>m.activeAdVehicleForText(i.words)); } catch {} }
+  // Recover context when a human-sent vehicle never set conversation_state (e.g. three days later "this one"/shipping).
+  let historyVehicle:any=null;
+  if(i.words && i.conversationId && !i.referralVehicle && !adVehicle && !Number(stateForContext?.current_vehicle_id||0)){
+    try{
+      const hist=await history(i.conversationId,30);
+      const pool=await loadAiCars(300);
+      for(let hi=hist.length-1;hi>=0;hi--){
+        const hm:any=hist[hi]; if(!hm?.body||hm.sender==='system'||String(hm.message_type||'text')!=='text')continue;
+        const mm=matchVehicles(String(hm.body||''),pool as any);
+        if(mm.kind==='one'&&mm.vehicle){historyVehicle=mm.vehicle;break;}
+      }
+      if(historyVehicle)await setCurrentCar(Number(i.conversationId),Number(historyVehicle.id),'history_recovery').catch(()=>{});
+    }catch{}
+  }
   // An unverified referral already gives us a known model. Never let the photo planner fall back to
   // "Which vehicle?" when the honest next step is the ad link or exact stock number.
   if (referralContext.referral && !i.referralVehicle && photoPlan?.status === 'no_vehicle') photoPlan = null;
@@ -226,7 +240,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         const cats: any[] = await loadAiCars(300).catch(() => []);
         const knownBrands = [...new Set(cats.map((c: any) => String(c.brand || '')).filter(Boolean))];
         const named = inventoryIntent(i.words, knownBrands);
-        let current: any = i.referralVehicle || adVehicle || (currentId ? await aiCarById(currentId).catch(() => null) : null);
+        let current: any = i.referralVehicle || adVehicle || historyVehicle || (currentId ? await aiCarById(currentId).catch(() => null) : null);
         // The stored current unit may have become Sold/Reserved after it left the AI Catalog.
         // Keep its real status instead of forgetting the vehicle and asking "Which vehicle?".
         if (!current && currentId) current = await publicVehicleByStockOrUrl('/vehicles/' + currentId).catch(() => null);
