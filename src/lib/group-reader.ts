@@ -271,3 +271,60 @@ export async function groupReaderDashboard(){
     runs,
   };
 }
+
+
+/** Authorized WhatsApp 1:1 supplier contacts (additive; does not change the group reader allow-list). */
+export async function ensureSupplierSourceSchema(){
+  await ensureGroupReaderSchema();
+  await db().execute(`CREATE TABLE IF NOT EXISTS whatsapp_supplier_sources(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    phone VARCHAR(32) NOT NULL,
+    display_name VARCHAR(191) NULL,
+    enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    verification_status VARCHAR(20) NOT NULL DEFAULT 'unverified',
+    verification_note VARCHAR(500) NULL,
+    verified_at DATETIME NULL,
+    verified_by VARCHAR(191) NULL,
+    notes TEXT NULL,
+    last_seen_at DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_supplier_source_phone(phone), INDEX(enabled,last_seen_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+}
+export function supplierPhoneDigits(value:unknown){const d=String(value||'').replace(/\D/g,'');return d.length>=7&&d.length<=15?d:'';}
+export async function listSupplierSources(){await ensureSupplierSourceSchema();return rows<any>('SELECT * FROM whatsapp_supplier_sources ORDER BY enabled DESC,id DESC');}
+export async function enabledSupplierContacts(){await ensureSupplierSourceSchema();return rows<any>('SELECT phone,display_name FROM whatsapp_supplier_sources WHERE enabled=1 AND verification_status=\'verified\' ORDER BY id');}
+export async function isSupplierContactAllowed(groupName:string,groupId?:string|null){
+  await ensureSupplierSourceSchema();
+  const gid=String(groupId||'').trim();
+  if(!gid||gid.endsWith('@g.us'))return false;
+  const digits:String=supplierPhoneDigits(gid.split('@')[0]);
+  if(!digits)return false;
+  const r:any=await one<any>('SELECT id,phone FROM whatsapp_supplier_sources WHERE enabled=1 AND verification_status=\'verified\' AND phone=? LIMIT 1',[digits]);
+  return !!r;
+}
+export async function touchSupplierContact(groupId:string,messageId?:string|null){
+  await ensureSupplierSourceSchema();
+  const digits=supplierPhoneDigits(String(groupId||'').split('@')[0]);
+  if(!digits)return;
+  await db().execute('UPDATE whatsapp_supplier_sources SET last_seen_at=NOW() WHERE enabled=1 AND phone=?',[digits]).catch(()=>null);
+}
+export async function saveSupplierSource(p:any){
+  await ensureSupplierSourceSchema();
+  const phone=supplierPhoneDigits(p.phone);
+  if(!phone)throw new Error('A valid international phone number (digits) is required');
+  const name=String(p.display_name||'').trim().slice(0,191)||null;
+  const enabled=p.enabled?1:0;
+  const verification=p.verification_status==='verified'?'verified':'unverified';
+  const note=String(p.verification_note||'').trim().slice(0,500)||null;
+  if(p.id){
+    await db().execute('UPDATE whatsapp_supplier_sources SET phone=?,display_name=?,enabled=?,verification_status=?,verification_note=?,notes=?,verified_at=IF(?=\'verified\',COALESCE(verified_at,NOW()),verified_at),verified_by=IF(?=\'verified\',COALESCE(verified_by,?),verified_by) WHERE id=?',
+      [phone,name,enabled,verification,note,String(p.notes||'').trim().slice(0,2000)||null,verification,verification,String(p.actor||'admin').slice(0,191),Number(p.id)]);
+    return {ok:true,id:Number(p.id)};
+  }
+  const [r]:any=await db().execute('INSERT INTO whatsapp_supplier_sources(phone,display_name,enabled,verification_status,verification_note,verified_at,verified_by,notes) VALUES(?,?,?,?,?,IF(?=\'verified\',NOW(),NULL),IF(?=\'verified\',?,NULL),?) ON DUPLICATE KEY UPDATE display_name=VALUES(display_name),enabled=VALUES(enabled),verification_status=VALUES(verification_status),verification_note=VALUES(verification_note),notes=VALUES(notes)',
+    [phone,name,enabled,verification,note,verification,verification,String(p.actor||'admin').slice(0,191),String(p.notes||'').trim().slice(0,2000)||null]);
+  return {ok:true,id:Number(r.insertId||0)};
+}
+export async function deleteSupplierSource(id:number){await ensureSupplierSourceSchema();await db().execute('DELETE FROM whatsapp_supplier_sources WHERE id=?',[Number(id)]);return {ok:true};}

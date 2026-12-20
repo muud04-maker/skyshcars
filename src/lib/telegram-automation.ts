@@ -19,6 +19,7 @@ import {
 import { exactPhotoSql, sellableVehicleSql } from './exact-photos';
 import { facebookPublishPreflight, facebookStatus } from './facebook';
 import { extractSupplierVehicles } from './vehicle-extraction';
+import { isAutomationPaused } from './automation-pause';
 
 const SETTINGS_KEY = 'telegram_automation_v36';
 const TELEGRAM_API = 'https://api.telegram.org';
@@ -366,6 +367,7 @@ function isoDate(value: any, fallback = new Date()) {
 }
 
 async function maybeAutoPublishTelegram(itemId: number) {
+  if (await isAutomationPaused()) return { status: 'review', reasons: ['AI automation is paused'] };
   const settings = await getTelegramSettings();
   const item: any = await one<any>('SELECT * FROM inventory_import_items WHERE id=? AND source=? LIMIT 1', [itemId, 'telegram']);
   if (!item) return { status: 'not-found', reasons: ['Telegram import not found'] };
@@ -559,6 +561,7 @@ async function processClaimedRows(sourceRows: any[]) {
  */
 export async function processTelegramQueue(maxGroups = 8) {
   await ensureTelegramSchema();
+  if (await isAutomationPaused()) return [];
   const results = [];
   for (let index = 0; index < Math.max(1, Math.min(20, Number(maxGroups) || 8)); index++) {
     const claimed = await claimTelegramJob();

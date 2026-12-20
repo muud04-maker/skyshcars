@@ -12,6 +12,7 @@ import { createGuidance, enabled } from './agent-control';
 import { createWorkflowJob, updateWorkflowJob, workflowJob } from './agent-workflow';
 import { runWorkAgent } from './agents/work-agent';
 import { runSupervisorAgent } from './agents/supervisor-agent';
+import { isAutomationPaused } from './automation-pause';
 
 let ready: Promise<void> | null = null;
 export function ensureAutomaticSupervisionSchema() {
@@ -262,6 +263,7 @@ async function processSupervisorEscalations(state: any, limit: number, cooldownM
 /** Main automatic worker. Safe to call repeatedly; lock, cooldown, daily caps and unique keys prevent loops. */
 export async function processAutomaticSupervision(opts: { workLimit?: number; supervisorLimit?: number } = {}) {
   await ensureAutomaticSupervisionSchema();
+  if (await isAutomationPaused()) return { skipped: 'AI automation paused' };
   if (!await claimSupervisionLock()) return { skipped: 'Already running' };
   try {
     const commands = await executePendingWorkCommands().catch(e => ({ error: String(e?.message || e) }));

@@ -59,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'publishing', label: 'Automation & Publishing', icon: Megaphone, links: [
       { href: '/admin/automation', label: 'Automation Center', icon: Radio },
+      { href: '/admin/ai-automation', label: 'AI Automation', icon: Megaphone },
       { href: '/admin/campaigns', label: 'Campaigns', icon: Megaphone },
       { href: '/admin/social', label: 'Social Publishing', icon: Share2 },
       { href: '/admin/telegram', label: 'Telegram Automation', icon: Send },
@@ -87,6 +88,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'system', label: 'System & Settings', icon: ShieldCheck, links: [
       { href: '/admin/settings', label: 'Settings', icon: ShieldCheck },
+      { href: '/admin/integrations', label: 'Integrations & Credentials', icon: ShieldCheck },
       { href: '/admin/admins', label: 'Admin Users', icon: UserCog },
       { href: '/admin/audit', label: 'Audit Logs', icon: ScrollText },
       { href: '/admin/export', label: 'Backup / Export', icon: DatabaseBackup },

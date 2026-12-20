@@ -17,7 +17,7 @@ const { Client, LocalAuth } = require('whatsapp-web.js');
 const base = (process.env.SKY_CARS_URL || 'https://skyshcars.com').replace(/\/$/, '');
 const secret = process.env.WHATSAPP_SERVICE_SECRET || '';
 const bridgeId = process.env.BRIDGE_ID || 'primary';
-const VERSION = '35';
+const VERSION = '36';
 const POST_WINDOW_MS = Number(process.env.POST_WINDOW_MS || 20000);
 const READER_WINDOW_MINUTES = Math.max(0, Number(process.env.READER_WINDOW_MINUTES || 0));
 const stateDir = path.resolve(process.env.STATE_DIR || path.join(__dirname, '.state'));
@@ -52,6 +52,7 @@ if (!secret) {
 }
 
 let allowed = [];
+let allowedContacts = [];
 let account = '';
 let visible = 0;
 let state = 'starting';
@@ -291,7 +292,12 @@ async function refreshConfig() {
       name: String(group.group_name || '').trim().toLowerCase(),
       id: String(group.group_external_id || ''),
     }));
+    allowedContacts = (json.contacts || []).map((contact) => ({
+      phone: String(contact.phone || '').replace(/\D/g, ''),
+      name: String(contact.display_name || contact.phone || ''),
+    })).filter((contact) => contact.phone.length >= 7 && contact.phone.length <= 15);
     log('Authorized groups:', allowed.map((group) => group.name).join(', ') || '(none)');
+    log('Authorized supplier contacts:', allowedContacts.map((contact) => contact.name).join(', ') || '(none)');
     if (json.manualSync && Number(json.manualSync.requestedAt && new Date(json.manualSync.requestedAt).getTime()) > Number(refreshConfig.lastManualAt || 0)) {
       refreshConfig.lastManualAt = new Date(json.manualSync.requestedAt).getTime();
       log('Manual synchronization requested through Admin; catching up recent group messages.');
@@ -310,6 +316,14 @@ function groupAllowed(chat) {
   return allowed.some((group) => group.id ? group.id === id : group.name === name);
 }
 
+/** Only explicitly authorized, verified direct supplier contacts (never arbitrary private chats). */
+function contactAllowed(chat) {
+  const id = String(chat.id?._serialized || '');
+  if (!id || chat.isGroup || id.endsWith('@g.us')) return false;
+  const digits = id.split('@')[0].replace(/\D/g, '');
+  return !!digits && allowedContacts.some((contact) => contact.phone === digits);
+}
+
 async function heartbeat(status = state) {
   state = status;
   try {
@@ -324,6 +338,7 @@ async function heartbeat(status = state) {
         details: {
           authorized: allowed.length,
           authorizedIds: allowed.filter((group) => group.id).length,
+          authorizedSupplierContacts: allowedContacts.length,
           pendingPosts: pending.size,
           sentPosts,
           checkpoint,
@@ -549,7 +564,8 @@ client.on('disconnected', async (reason) => {
 
 async function processMessage(message) {
   const chat = await message.getChat();
-  if (!chat.isGroup || !groupAllowed(chat)) return false;
+  const sourceAllowed = chat.isGroup ? groupAllowed(chat) : contactAllowed(chat);
+  if (!sourceAllowed) return false;
   const body = String(message.body || '').trim();
   if (!body && !message.hasMedia) return false;
   const groupId = String(chat.id?._serialized || '');
