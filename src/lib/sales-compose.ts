@@ -391,7 +391,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   const wantsAnswer = !!i.words && (isQuestion(i.words) || isRequest(i.words));
   const grounded = allowedNames.length > 0 || !shouldHold({ grounded: false, question: isQuestion(i.words || ''), request: isRequest(i.words || '') });
   const knowledgeText = await import('./knowledge').then(k => k.activeKnowledge(12, text)).then((xs: any[]) => xs.map(x => x.content).join(' ')).catch(() => '');
-  const facts = await import('./ai').then(a => a.buildFacts(text, '', undefined)).catch(() => ({}));
+  const facts = await import('./ai').then(a => a.buildFacts(text, '', i.conversationId)).catch(() => ({}));
   const hold = decideHold({
     reply: String(reply || ''), wantsAnswer, grounded,
     verified: [policyText, knowledgeText, vehicleFactNote, JSON.stringify(facts || {}), i.words],
