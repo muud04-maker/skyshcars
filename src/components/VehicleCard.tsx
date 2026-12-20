@@ -4,6 +4,7 @@ import {useCallback,useEffect,useState} from 'react';
 import {vehicleTitle,vehicleWhatsAppLink} from '../lib/site';
 import {FavoriteButton,CompareButton} from './MarketplaceTools';
 import VehiclePhoto,{type VehiclePhotoStatus} from './VehiclePhoto';
+import {CurrencyPrice} from './CurrencyTools';
 
 function specsOf(v:any){if(!v?.specs)return{};if(typeof v.specs==='object')return v.specs;try{return JSON.parse(v.specs)}catch{return{}}}
 
@@ -43,7 +44,7 @@ export default function VehicleCard({v}:{v:any}){
    <div className="vehicleBody">
      <h3><a href={'/vehicles/'+v.id}>{title}</a></h3>
      <p className="vehicleFacts">{[mileage,engine,evRange,fuel,trans].filter(Boolean).join(' / ')||'Specification on request'}</p>
-     <div className="price">{v.price_usd?'$'+Number(v.price_usd).toLocaleString():'Price on request'}</div>
+     <div className="price">{v.price_usd?<CurrencyPrice usd={v.price_usd}/>:'Price on request'}</div>
      {sold&&<small className="muted">Last listed price</small>}
      <div className="stockMeta"><span>Vehicle in China</span><i className={status==='available'?'dotOn':'dotWait'}/>{statusText}</div>
      <div className="cardMetaLine"><p className="stockNo">Stock {v.stock_no}</p><span className={'photoKind '+photoClass}>{photoLabel}</span></div>

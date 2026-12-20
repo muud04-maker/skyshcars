@@ -12,6 +12,7 @@ import WhatsAppGroupBanner from '../components/WhatsAppGroupBanner';
 import WhySkyCars from '../components/WhySkyCars';
 import VisitorTracker from '../components/VisitorTracker';
 import WebsiteChat from '../components/WebsiteChat';
+import { CurrencyProvider, CurrencySwitcher } from '../components/CurrencyTools';
 import { Suspense } from 'react';
 
 const display=Space_Grotesk({subsets:['latin'],display:'swap',variable:'--font-space-grotesk'});
@@ -32,7 +33,7 @@ export const metadata:Metadata={
 */
 export default function RootLayout({children}:{children:React.ReactNode}){
   const before=<>
-    <div className="siteTopbar"><div><span>Vehicle Marketplace &amp; Export from China to Africa and Worldwide</span><div><a href="/tracking">Track shipment</a><a href="/shipping">Shipping estimates</a><a href="/faq">Help &amp; FAQ</a></div></div></div>
+    <div className="siteTopbar"><div><span>Vehicle Marketplace &amp; Export from China to Africa and Worldwide</span><div><a href="/tracking">Track shipment</a><a href="/shipping">Shipping estimates</a><a href="/exchange-rates">Exchange rates</a><a href="/faq">Help &amp; FAQ</a></div></div></div>
     <header className="siteHeader">
       <div className="siteHeaderInner">
         <a className="siteLogo" href="/" aria-label="Sky Cars and Motorcycles home"><span className="siteLogoMark" aria-hidden="true">SC</span><span>SKY CARS<em>MOTORCYCLES</em></span></a>
@@ -40,7 +41,7 @@ export default function RootLayout({children}:{children:React.ReactNode}){
           <input name="q" placeholder="Search by brand, model, year or stock number..." aria-label="Search vehicles"/>
           <button type="submit" aria-label="Search vehicles">Find a vehicle</button>
         </form>
-        <div className="siteTools"><MiniMarketBar/><AuthStatus/><a href={waLink()} target="_blank" rel="noreferrer" className="siteWa">WhatsApp</a></div>
+        <div className="siteTools"><MiniMarketBar/><CurrencySwitcher/><AuthStatus/><a href={waLink()} target="_blank" rel="noreferrer" className="siteWa">WhatsApp</a></div>
         <details className="mobileMenu">
           <summary aria-label="Open menu">Menu</summary>
           <div className="mobileMenuPanel">
@@ -69,5 +70,5 @@ export default function RootLayout({children}:{children:React.ReactNode}){
     </footer>
     <a className="floatingWa" href={waLink('Hello Sky Cars, I would like help choosing a vehicle.')} target="_blank" rel="noreferrer" aria-label="Chat with Sky Cars on WhatsApp">WhatsApp</a>
   </>;
-  return <html lang="en" className={`${display.variable} ${body.variable}`}><body><SiteChrome before={before} after={after} banner={<WhatsAppGroupBanner/>} chat={<WebsiteChat/>}>{children}<Suspense fallback={null}><VisitorTracker/></Suspense></SiteChrome></body></html>;
+  return <html lang="en" className={`${display.variable} ${body.variable}`}><body><CurrencyProvider><SiteChrome before={before} after={after} banner={<WhatsAppGroupBanner/>} chat={<WebsiteChat/>}>{children}<Suspense fallback={null}><VisitorTracker/></Suspense></SiteChrome></CurrencyProvider></body></html>;
 }

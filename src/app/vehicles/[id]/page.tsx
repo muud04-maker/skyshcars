@@ -7,6 +7,7 @@ import ShippingEstimator from '../../../components/ShippingEstimator';
 import VehicleGrid from '../../../components/VehicleGrid';
 import {FavoriteButton,CompareButton,RecentlyViewedTracker} from '../../../components/MarketplaceTools';
 import {getBusinessPolicy} from '../../../lib/business-policy';
+import {CurrencyPrice} from '../../../components/CurrencyTools';
 export const dynamic='force-dynamic';
 
 export async function generateMetadata({params}:{params:Promise<{id:string}>}):Promise<Metadata>{
@@ -76,7 +77,7 @@ export default async function Detail({params}:{params:Promise<{id:string}>}){
       <section className="card vehicleInfoPanel">
         <div className="detailTopline"><span className={'badge '+(status==='pending_verification'||status==='reserved'?'pending':status==='sold'?'sold':'')}>{statusText}</span><span>Stock No. {v.stock_no}</span></div>
         <h1>{title}</h1>
-        <div className="price">{v.price_usd?'$'+Number(v.price_usd).toLocaleString():'Price on request'}</div>
+        <div className="price">{v.price_usd?<CurrencyPrice usd={v.price_usd}/>:'Price on request'}</div>
         {status==='sold'?<p className="soldNotice"><b>SOLD</b> - this unit is no longer available. The figure above is its last listed price, not a current offer.</p>:null}
         <p className="muted">Price shown is the vehicle price in China. Shipping, destination charges and documents are quoted separately.</p>
         <div className="specGrid">{knownSpecs.map(([label,value])=><div key={label}><small>{label}</small><b>{String(value)}</b></div>)}</div>

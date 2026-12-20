@@ -2,6 +2,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {vehicleDisplayTitle} from '../lib/display-title';
 import VehiclePhoto from './VehiclePhoto';
+import {CurrencyPrice} from './CurrencyTools';
 
 type VehicleLite={
   id:string|number;stock_no?:string;brand?:string;model?:string;model_year?:number;price_usd?:number;cover_url?:string|null;
@@ -34,13 +35,13 @@ export function MiniMarketBar(){
 export function LocalCollection({mode}:{mode:'favorites'|'recent'}){
  const key=mode==='favorites'?FAV:RECENT;const [items,setItems]=useState<any[]>([]);useEffect(()=>setItems(read(key)),[key]);
  if(!items.length)return <div className="card emptyCollection"><h3>{mode==='favorites'?'No saved vehicles yet':'No recently viewed vehicles yet'}</h3><p>Browse the marketplace and vehicles will appear here.</p><a className="btn" href="/vehicles">Browse vehicles</a></div>;
- return <div className="miniVehicleGrid">{items.map(v=><a className="miniVehicle" key={v.id} href={'/vehicles/'+v.id}><VehiclePhoto src={v.cover_url} alt={vehicleDisplayTitle(v)} className="miniPhoto" fallbackTag="span" fallbackClassName="miniPhotoFallback" compact/><div><b>{vehicleDisplayTitle(v)}</b><span>{v.price_usd?'$'+Number(v.price_usd).toLocaleString():'Price on request'}</span><small>{v.stock_no||''}</small></div></a>)}</div>;
+ return <div className="miniVehicleGrid">{items.map(v=><a className="miniVehicle" key={v.id} href={'/vehicles/'+v.id}><VehiclePhoto src={v.cover_url} alt={vehicleDisplayTitle(v)} className="miniPhoto" fallbackTag="span" fallbackClassName="miniPhotoFallback" compact/><div><b>{vehicleDisplayTitle(v)}</b><span>{v.price_usd?<CurrencyPrice usd={v.price_usd}/>:'Price on request'}</span><small>{v.stock_no||''}</small></div></a>)}</div>;
 }
 
 export function CompareTable(){
  const [items,setItems]=useState<any[]>([]);useEffect(()=>setItems(read(COMPARE)),[]);
  const fields=useMemo(()=>[
-   ['Price',(v:any)=>v.price_usd?'$'+Number(v.price_usd).toLocaleString():'On request'],
+   ['Price',(v:any)=>v.price_usd?<CurrencyPrice usd={v.price_usd}/>:'On request'],
    ['Year',(v:any)=>v.model_year||'—'],
    ['Category',(v:any)=>v.category?v.category.replace(/^./,(c:string)=>c.toUpperCase()):'—'],
    ['Fuel',(v:any)=>v.fuel_type||'—'],

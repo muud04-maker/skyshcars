@@ -13,6 +13,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import styles from './SkyCarsHomepage.module.css';
+import {CurrencyPrice} from '../CurrencyTools';
 
 export type SkyVehicle = {
   id: string | number;
@@ -69,7 +70,7 @@ function VehicleCard({ vehicle }: { vehicle: SkyVehicle }) {
     <div className={styles.vehicleBody}>
       <h3><a href={vehicle.href}>{vehicle.title}</a></h3>
       <p>{vehicle.summary}</p>
-      <strong>{money(vehicle.priceUsd)}</strong>
+      <strong><CurrencyPrice usd={vehicle.priceUsd}/></strong>
       <a className={styles.detailsButton} href={vehicle.href}>View Details</a>
     </div>
   </article>;
@@ -82,7 +83,7 @@ function CollectionCard({ c }: { c: SkyCollection }) {
       {c.items.slice(0, 4).map((v) => <a key={v.id} href={v.href} className={styles.collectionItem}>
         <img src={v.imageUrl} alt={v.title} loading="lazy" decoding="async" />
         <span>{v.title}</span>
-        <b>{money(v.priceUsd)}</b>
+        <b><CurrencyPrice usd={v.priceUsd}/></b>
       </a>)}
     </div>
     <a className={styles.collectionLink} href={c.href}>{c.link}</a>
