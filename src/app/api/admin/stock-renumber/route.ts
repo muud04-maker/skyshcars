@@ -15,6 +15,23 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (!await isAdmin()) return Response.json({ error: 'Unauthorized' }, { status: 401 });
   const b = await req.json().catch(() => ({}));
+  if (b.action === 'undo_reseed') {
+    const seedData = (await import('../../../../../data/v16_last_50.json')).default as any[];
+    const codes = seedData.map(x => String(x.stock_no));
+    const ph = codes.map(() => '?').join(',');
+    const dupes: any[] = await rows<any>(`SELECT id,stock_no,status,brand,model,model_year FROM vehicles WHERE stock_no IN (${ph})`, codes);
+    if (!dupes.length) return Response.json({ ok: true, duplicates: 0, note: 'No V16 duplicate rows remain.' });
+    const keys = [...new Set(dupes.map(x => stockAliasKey(x.stock_no)))];
+    const al: any[] = await rows<any>(`SELECT alias_key,vehicle_id FROM vehicle_stock_aliases WHERE alias_key IN (${keys.map(() => '?').join(',')})`, keys);
+    const orig = new Set(al.map(x => Number(x.vehicle_id)));
+    const doomed = dupes.filter(x => !orig.has(Number(x.id)) && al.some(a => stockAliasKey(x.stock_no) === a.alias_key && Number(a.vehicle_id) !== Number(x.id)));
+    if (doomed.length !== dupes.length) return Response.json({ error: 'Not all candidates are confirmed duplicates - nothing deleted', candidates: dupes.length, confirmed: doomed.length });
+    const ids = doomed.map(x => Number(x.id)); const iph = ids.map(() => '?').join(',');
+    const deps: any = await one<any>(`SELECT (SELECT COUNT(*) FROM vehicle_media WHERE vehicle_id IN (${iph})) media, (SELECT COUNT(*) FROM inventory_import_items WHERE vehicle_id IN (${iph})) imports`, [...ids, ...ids]);
+    if (Number(deps?.media || 0) || Number(deps?.imports || 0)) return Response.json({ error: 'Duplicate rows have linked media/imports - not deleted', deps });
+    await db().execute(`DELETE FROM vehicles WHERE id IN (${iph})`, ids);
+    return Response.json({ ok: true, deleted: ids.length, ids, note: 'Old V16 seed duplicates removed; original vehicles now use A-series stock numbers.' });
+  }
   if (b.confirm !== 'RENUMBER_ALL_VEHICLES') return Response.json({ error: 'Confirmation required: confirm = RENUMBER_ALL_VEHICLES' }, { status: 400 });
   await ensureStockAliasSchema();
   const conn = await db().getConnection();
