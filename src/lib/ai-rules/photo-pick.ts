@@ -65,7 +65,7 @@ export function narrowToNamedModel<T>(units: T[], text: string): T[] {
   if (!q) return units;
   const hit = units.filter((u: any) => {
     const m = modelPart(u);
-    if (!m) return false;
+    if (!m || /^\d+$/.test(m)) return false; // a year is not a model (legacy data can put the year inside brand/model)
     return m.length >= 3 ? q.includes(m) : words.has(m);
   });
   return hit.length ? hit : units;

@@ -23,3 +23,10 @@ test('back-reference text resolves to the previous Yamaha R6 listing instead of 
 test('year-mismatch event is emitted from the real outbound store path',()=>{
   const s=read('src/lib/sales-engine.ts');assert.match(s,/detectRequestedYearMismatch/);assert.match(s,/vehicle_year_mismatch/);assert.match(s,/lastCustomer\?\.body/);
 });
+
+
+test('XR-V request is not polluted by a legacy Honda whose model string contains a year',()=>{
+  const units=[{brand:'Honda',model:'XR-V',model_year:2020},{brand:'Honda',model:'Honda XR-V',model_year:2016},{brand:'Honda',model:'XR-V',model_year:2020},{brand:'Honda NM4-2 2015',model:'Honda NM4-2 2015',model_year:2015},{brand:'Honda',model:'Breeze',model_year:2022}];
+  const got=pick.narrowToNamedModel(units,'Honda XR-V 2020 1.5L Automatic Comfort Edition petrol');
+  assert.ok(got.every((v)=>String(v.model).includes('XR-V'))); assert.equal(got.length,3);
+});
