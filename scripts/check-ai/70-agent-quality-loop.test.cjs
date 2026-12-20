@@ -13,3 +13,11 @@ test('budget range 2000-3000 is not misread as model year 2000',()=>{
   assert.equal(r.detectRequestedYearMismatch('between 2000 and 3000','2018 Haima M6'),null);
   assert.ok(r.detectRequestedYearMismatch('Do you have a 2013 R6?','2025 Kawasaki Ninja 500'));
 });
+
+
+test('a correct multi-listing reply is not flagged as a price contradiction',()=>{
+  const r=load('automatic-supervision-rules.js');
+  const multi='We have 2013 R6 at $4,188 (stock A508), 2012 R6 at $4,061 (stock A329), and 2014 R6 at $3,650 (stock A324).';
+  assert.equal(r.detectStockPriceContradiction(multi,{stock_no:'A508',price_usd:4188,brand:'Yamaha',model:'R6'}),null);
+  assert.ok(r.detectStockPriceContradiction('Stock A508 is $5,000.',{stock_no:'A508',price_usd:4188}));
+});

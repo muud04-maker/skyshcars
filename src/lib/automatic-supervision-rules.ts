@@ -110,22 +110,28 @@ export function detectStockPriceContradiction(
   if (!vehicle || !vehicle.stock_no || !(Number(vehicle.price_usd) > 0)) return null;
   const text = String(reply || '');
   const stock = String(vehicle.stock_no);
-  if (!stock || !new RegExp(stock.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(text)) return null;
+  const stockRe = new RegExp(stock.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
   const amounts = [...text.matchAll(/\$\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g)]
-    .map(match => Number(String(match[1]).replace(/,/g, ''))).filter(Number.isFinite);
+    .map((m) => ({ value: Number(String(m[1]).replace(/,/g, '')), index: Number(m.index || 0) }))
+    .filter((a) => Number.isFinite(a.value));
   if (!amounts.length) return null;
-  const expected = Number(vehicle.price_usd);
-  if (amounts.some(value => Math.abs(value - expected) >= 1)) {
-    return {
-      stock_no: stock,
-      expected_price_usd: expected,
-      mentioned_prices: amounts.slice(0, 5),
-      vehicle: [vehicle.brand, vehicle.model].filter(Boolean).join(' '),
-    };
+  const stockHits = [...text.matchAll(stockRe)].map((m) => Number(m.index || 0) + stock.length / 2);
+  if (!stockHits.length) return null;
+  // Compare only the amount closest to the named stock. A reply that lists several
+  // vehicles legitimately contains several prices - those must never count as a contradiction.
+  let closest: { value: number; distance: number } | null = null;
+  for (const hit of stockHits) for (const a of amounts) {
+    const distance = Math.abs(a.index + 4 - hit);
+    if (!closest || distance < closest.distance) closest = { value: a.value, distance };
   }
+  if (!closest) return null;
+  const expected = Number(vehicle.price_usd);
+  if (Math.abs(closest.value - expected) >= 1) return {
+    stock_no: stock, expected_price_usd: expected, mentioned_prices: [closest.value],
+    vehicle: [vehicle.brand, vehicle.model].filter(Boolean).join(' '),
+  };
   return null;
 }
-
 /** Deterministic post-reply check: the customer named a model year, the reply named years, none match. */
 export function detectRequestedYearMismatch(customerText: unknown, reply: unknown) {
   const years = (value: unknown) => [...new Set([...String(value || '').matchAll(/\b(19[89]\d|20[0-3]\d)\b/g)].map((m) => Number(m[1])))];
