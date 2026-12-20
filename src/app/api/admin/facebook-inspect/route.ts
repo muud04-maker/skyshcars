@@ -30,6 +30,8 @@ export async function POST(req: Request) {
       const form = new URLSearchParams();
       if (typeof b.message === 'string') form.set('message', b.message);
       if (b.call_to_action !== undefined) form.set('call_to_action', JSON.stringify(b.call_to_action));
+      if (b.cta_type) form.set('cta_type', String(b.cta_type));
+      if (b.cta_link) form.set('cta_link', String(b.cta_link));
       const r = await fetch(GRAPH + '/' + encodeURIComponent(postId), { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() });
       const j = await r.json().catch(() => null);
       return Response.json({ status: r.status, result: j });
