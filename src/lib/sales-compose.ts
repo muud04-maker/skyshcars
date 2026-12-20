@@ -21,7 +21,7 @@ import { createTask } from './staff-tasks';
 import { DEFAULT_POLICY, getBusinessPolicy, policyNote } from './business-policy';
 import { isGenericOnly, normalize } from './ai-rules/match';
 import { planPhotosForVehicles } from './whatsapp-photos';
-import { narrowByYear, namedSpecificModel, narrowToNamedModel } from './ai-rules/photo-pick';
+import { yearsIn, namedSpecificModel, narrowToNamedModel } from './ai-rules/photo-pick';
 import { decideHold } from './ai-rules/answer-guard';
 import { staffReferenceNote } from './staff-playbook';
 import { setCurrentCar } from './conversation-state';
@@ -275,19 +275,41 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   if (i.words && !photoPlan) {
     try {
       const cars: any[] = await loadAiCars(300);
-      const inv = inventoryIntent(i.words, [...new Set(cars.map((c: any) => String(c.brand || '')).filter(Boolean))]);
+      const knownBrands = [...new Set(cars.map((c: any) => String(c.brand || '')).filter(Boolean))];
+      let inv = inventoryIntent(i.words, knownBrands);
+      let invText = i.words;
+      const justSentRef = /\b(?:this|that|the)\s+(?:one|car|motorcycle|motorbike|bike|vehicle|unit)\b|\b(?:just|already)\s+(?:sent|send|shared|posted|showed)\b/i.test(i.words);
+      if (justSentRef) {
+        const priorInv = inventoryIntent(recent, knownBrands);
+        if (priorInv && priorInv.kind !== 'list' && priorInv.kind !== 'exists') { inv = priorInv; invText = recent; }
+      }
       if (inv) {
         let matched = filterInventory(cars as any, inv);
         /*
           Nov 7 live failure: "Yamaha Mt09" listed every Yamaha (R1 included) and sent no photos.
-          When the message also names a MODEL, keep only that model (and the year, if given) and send
-          the real photos straight away - the owner's rule is that the AI sends images when we have them.
+          When the message also names a MODEL, keep only that model and (if given) the requested YEAR.
+          If that exact year is not in stock, NEVER present other model years as matching.
         */
         let modelPhotos: any = null;
         if (inv.kind === 'brand' && matched.length > 1) {
-          const modelUnits = narrowToNamedModel(matched, i.words);
+          const modelUnits = narrowToNamedModel(matched, invText);
           if (namedSpecificModel(matched, modelUnits)) {
-            matched = narrowByYear(modelUnits, i.words, recent);
+            const requestedYears = [...new Set([...yearsIn(i.words), ...(invText === i.words ? [] : yearsIn(invText))])];
+            const targetYears = requestedYears.length ? requestedYears : yearsIn(recent);
+            if (targetYears.length) {
+              const exactYear = modelUnits.filter((v: any) => targetYears.includes(Number(v.model_year)));
+              if (!exactYear.length) {
+                const title = [inv.brand, modelUnits[0]?.model].filter(Boolean).join(' ');
+                const wanted = targetYears.join('/');
+                const altFacts = modelUnits.slice(0, 3).map((v: any) => `${carTitle(v)}${v.price_usd ? ` - $${Number(v.price_usd).toLocaleString('en-US')}` : ''}${v.stock_no ? ` (stock ${v.stock_no})` : ''}`).join('; ');
+                const note = ` IMPORTANT: the customer asked for a ${wanted} ${title}. There is NO ${wanted} ${title} in the available AI catalog. Do NOT say that exact year/model is available and do NOT present a different model year as if it matches. Acknowledge the exact ${wanted} request, say honestly that this exact year is not currently listed, then offer ONLY these real verified alternatives (different years): ${altFacts}. Ask if they would consider one of these. Reply in ${languageName(lang)}.`;
+                const phrased = await salesReply(text, i.conversationId, photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + note + playbook.note + awareness + String(i.testNote || '') + ` ${policyText}`, staffAnswer: playbook.refs[0]?.a });
+                return { text: String(phrased || ''), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: modelUnits.slice(0, 3).map((v: any) => carTitle(v)), needsStaff: null };
+              }
+              matched = exactYear;
+            } else {
+              matched = modelUnits;
+            }
             if (matched.length === 1 && i.conversationId) await setCurrentCar(Number(i.conversationId), Number(matched[0].id), 'match').catch(() => {});
             if (!i.dryRun && i.conversationId) modelPhotos = await planPhotosForVehicles(Number(i.conversationId), matched).catch(() => null);
           }

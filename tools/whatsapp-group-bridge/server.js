@@ -587,6 +587,19 @@ client.on('disconnected', async (reason) => {
   setTimeout(() => process.exit(1), 30000);
 });
 
+/** A full vehicle listing message (price and model year) starts a new import batch. */
+function looksLikeListingStart(body) {
+  const t = String(body || '');
+  return t.length >= 15 && /(?:\$\s*[0-9]|\bUSD\b)/i.test(t) && /\b(?:19[89]\d|20[0-3]\d)\b/.test(t);
+}
+function pendingKeyFor(groupId, sender) {
+  const prefix = groupId + '|' + sender + '|';
+  const base = groupId + '|' + sender;
+  let found = null;
+  for (const k of pending.keys()) if (k === base || k.startsWith(prefix)) found = k;
+  return found || null;
+}
+
 async function processMessage(message) {
   const chat = await message.getChat();
   const sourceAllowed = chat.isGroup ? groupAllowed(chat) : contactAllowed(chat);
@@ -595,8 +608,9 @@ async function processMessage(message) {
   if (!body && !message.hasMedia) return false;
   const groupId = String(chat.id?._serialized || '');
   const sender = String(message.author || message.from || '');
-  const key = groupId + '|' + sender;
+  const baseKey = groupId + '|' + sender;
   const messageId = message.id?._serialized || `${groupId}-${sender}-${message.timestamp || Date.now()}`;
+  let key = looksLikeListingStart(body) ? baseKey + '|' + messageId : (pendingKeyFor(groupId, sender) || baseKey);
   let senderName = null;
   let senderPhone = null;
   try {
@@ -701,7 +715,7 @@ async function catchUp(source = 'scheduled') {
       const messages = await chat.fetchMessages({ limit: 100 });
       const cutoff = checkpoint.groupId === group.id
         ? Number(checkpoint.lastMessageTimestamp || 0)
-        : Math.floor(Date.now() / 1000) - (source === 'manual' ? 24 * 60 * 60 : 0);
+        : Math.floor(Date.now() / 1000) - 24 * 60 * 60; // initial / no-checkpoint lookback
       const ordered = (messages || [])
         .filter((message) => Number(message.timestamp || 0) >= cutoff)
         .sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));

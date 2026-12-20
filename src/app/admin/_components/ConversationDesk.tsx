@@ -16,9 +16,9 @@ type ViewMode = 'normal' | 'compact' | 'full';
 const field = (v: any) => (v == null ? '' : String(v));
 const modeChip = (m?: string | null) => String(m || 'ai').toUpperCase();
 
-export default function ConversationDesk({ initial }: { initial: InboxRow[] }) {
+export default function ConversationDesk({ initial, initialFocusId }: { initial: InboxRow[]; initialFocusId?: number | null }) {
   const [list, setList] = useState<InboxRow[]>(initial || []);
-  const [activeId, setActiveId] = useState<number | null>((initial && initial[0]?.id) || null);
+  const [activeId, setActiveId] = useState<number | null>((initialFocusId && initial?.some(c => Number(c.id) === Number(initialFocusId))) ? Number(initialFocusId) : ((initial && initial[0]?.id) || null));
   const [msgs, setMsgs] = useState<InboxMsg[]>([]);
   const [state, setState] = useState<any>(null);
   const [referrals, setReferrals] = useState<any[]>([]);

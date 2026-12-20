@@ -15,7 +15,7 @@ import { runEngine, type EngineDeps, type EngineResult, type Trigger } from './a
 import { claimWelcome, releaseWelcome, welcomeAlreadySent, welcomeConfig } from './welcome';
 import { composeReply } from './sales-compose';
 import { sendPlannedPhotos } from './whatsapp-photos';
-import { detectStockPriceContradiction } from './automatic-supervision-rules';
+import { detectStockPriceContradiction, detectRequestedYearMismatch } from './automatic-supervision-rules';
 
 export type { EngineResult, Trigger };
 const STALE_HOURS = 24; // WhatsApp customer-service window
@@ -93,6 +93,7 @@ const deps: EngineDeps = {
           WHERE c.id=? LIMIT 1`,[id]);
         const mismatch=detectStockPriceContradiction(text,vehicle);
         if(mismatch)await agentEvent(id,null,'price_mismatch','failed',mismatch);
+        try{const lastCustomer=await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND sender='customer' AND direction='inbound' ORDER BY id DESC LIMIT 1`,[id]); const ym=detectRequestedYearMismatch(lastCustomer?.body||'',text); if(ym) await agentEvent(id,null,'vehicle_year_mismatch','failed',ym);}catch{}
       }catch{}
     }
     return messageId;

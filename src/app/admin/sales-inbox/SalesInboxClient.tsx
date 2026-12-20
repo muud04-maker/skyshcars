@@ -1,0 +1,117 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+
+type Row = any;
+function waitingLabel(m: any) { const n = Number(m); if (!Number.isFinite(n)) return '—'; if (n < 60) return n + ' min'; if (n < 1440) return Math.round(n / 60) + ' h'; return Math.round(n / 1440) + ' d'; }
+function date(v: any) { return v ? new Date(String(v).replace(' ', 'T')).toLocaleString() : '—'; }
+function langName(code: any) { const m: any = { en: 'English', fr: 'Français', ar: 'العربية', so: 'Soomaali', sw: 'Kiswahili', zh: '中文', pt: 'Português', es: 'Español' }; return m[String(code || '').toLowerCase()] || String(code || 'unknown'); }
+
+export default function SalesInboxClient() {
+  const [tab, setTab] = useState<'new' | 'followup'>('new');
+  const [rows, setRows] = useState<Row[]>([]);
+  const [q, setQ] = useState('');
+  const [msg, setMsg] = useState('');
+  const [selId, setSelId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<any>(null);
+  const [draft, setDraft] = useState('');
+  const [drafting, setDrafting] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  async function load() { try { const r = await fetch('/api/admin/conversations/inbox?limit=300', { cache: 'no-store' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not load conversations'); setRows(j.conversations || []); } catch (e: any) { setMsg(String(e?.message || e)); } }
+  useEffect(() => {
+    void load();
+    const u = new URLSearchParams(window.location.search);
+    if (u.get('tab') === 'followup') setTab('followup');
+    const cid = Number(u.get('conversation'));
+    if (cid) { setTab('followup'); void pick(cid); }
+  }, []);
+
+  async function pick(id: number) {
+    setSelId(id); setDetail(null); setDraft(''); setNotice(''); setMsg('');
+    try { const r = await fetch('/api/admin/conversations/' + id, { cache: 'no-store' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not load conversation'); setDetail(j); } catch (e: any) { setMsg(String(e?.message || e)); }
+  }
+
+  const waiting = useMemo(() => rows.filter((c) => Number(c.needs_reply) === 1), [rows]);
+  const filtered = useMemo(() => {
+    const list = (tab === 'followup' ? waiting : rows.filter((c) => Number(c.needs_reply) === 1 || String(c.last_message_at || '') > new Date(Date.now() - 86400000).toISOString()));
+    const n = q.trim().toLowerCase();
+    return (n ? list.filter((c) => String(c.full_name || '').toLowerCase().includes(n) || String(c.phone || '').includes(n) || String(c.preview || '').toLowerCase().includes(n)) : list).slice().sort((a, b) => Number(b.priority_score || 0) - Number(a.priority_score || 0) || String(b.last_message_at).localeCompare(String(a.last_message_at)));
+  }, [rows, q, tab, waiting]);
+  const sel = rows.find((c) => c.id === selId) || null;
+  const msgs = detail?.messages || [];
+  const slots = sel?.slots || {};
+  const today = rows.filter((c) => String(c.last_message_at || '') > new Date(Date.now() - 86400000).toISOString()).length;
+  const aiActive = rows.filter((c) => String(c.mode) === 'ai' || String(c.mode) === 'both').length;
+  const staffFlagged = rows.filter((c) => Number(c.needs_staff) === 1).length;
+
+  async function makeDraft() {
+    if (!selId) return; setDrafting(true); setMsg(''); setNotice('');
+    try { const r = await fetch('/api/admin/sales-inbox/followup-draft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversation_id: selId }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not draft follow-up'); setDraft(String(j.draft || '')); } catch (e: any) { setMsg(String(e?.message || e)); } finally { setDrafting(false); }
+  }
+  async function sendFollowup() {
+    if (!selId || !draft.trim()) { setMsg('Write or draft a follow-up message first.'); return; }
+    if (!window.confirm('Send this WhatsApp follow-up to ' + (sel?.full_name || sel?.phone || 'this customer') + '?')) return;
+    setSending(true); setMsg(''); setNotice('');
+    try { const r = await fetch('/api/admin/conversations/' + selId + '/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: draft }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not send follow-up'); setNotice('Follow-up sent through the WhatsApp reply path.'); setDraft(''); await pick(selId); await load(); setNotice('Follow-up sent through the WhatsApp reply path.'); } catch (e: any) { setMsg(String(e?.message || e)); } finally { setSending(false); }
+  }
+
+  return <>
+    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+      <button className={'btn' + (tab === 'new' ? '' : ' secondary')} onClick={() => setTab('new')}>New messages ({waiting.length})</button>
+      <button className={'btn' + (tab === 'followup' ? '' : ' secondary')} onClick={() => setTab('followup')}>WhatsApp follow-up desk</button>
+      <button className="miniBtn" onClick={() => void load()}>Refresh</button>
+    </div>
+    {msg && <p style={{ color: '#a00' }}>{msg}</p>}
+    {notice && <p style={{ color: '#0b7a3b' }}>{notice}</p>}
+
+    {tab === 'new' && <>
+      <section className="stats">
+        <div className="stat"><b>{today}</b><span>Active in last 24 h</span></div>
+        <div className="stat"><b>{waiting.length}</b><span>Waiting for a reply</span></div>
+        <div className="stat"><b>{aiActive}</b><span>AI / BOTH conversations</span></div>
+        <div className="stat"><b>{staffFlagged}</b><span>Needs staff</span></div>
+      </section>
+      <section className="card">
+        <h2>New sales messages</h2>
+        <p className="muted">New and waiting customer messages from the same live WhatsApp data. Language, budget, destination and current vehicle are included so Sales AI and you use the full customer context.</p>
+        <label>Search name, phone or message<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search new messages" /></label>
+        <div className="agentTableWrap"><table className="agentTable"><thead><tr><th>Customer</th><th>Country / language</th><th>Mode</th><th>Waiting</th><th>Last message</th><th>Next step</th></tr></thead>
+        <tbody>{filtered.map((c) => <tr key={c.id}><td><b>{c.full_name || c.phone || ('Conversation #' + c.id)}</b><br /><small>{c.phone || '—'} · {c.priority_label || '—'}</small></td><td>{c.country || 'unknown'}<br /><small>{langName(c.slots?.detected_language)}</small></td><td>{String(c.mode || '').toUpperCase()}</td><td>{waitingLabel(c.waiting_minutes)}</td><td>{String(c.preview || '').replace(/\n/g, ' ').slice(0, 220)}</td><td style={{ whiteSpace: 'nowrap' }}><a className="miniBtn" href={'/admin/whatsapp?focus=' + c.id}>Open chat</a> <button className="miniBtn" onClick={() => { setTab('followup'); void pick(c.id); }}>Follow up</button></td></tr>)}
+        {!filtered.length && <tr><td colSpan={6}>No new sales messages match this view.</td></tr>}</tbody></table></div>
+      </section>
+    </>}
+
+    {tab === 'followup' && <>
+      <p className="muted">Use this place to send follow-up messages. It reads the full stored customer record and conversation, drafts in the customer&apos;s own language, then sends through the same WhatsApp reply path as the existing inbox.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(420px, 2fr)', gap: 12, alignItems: 'start' }}>
+        <section className="card" style={{ maxHeight: '78vh', overflow: 'auto' }}>
+          <h2>Waiting / follow-up candidates</h2>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customer" />
+          {filtered.map((c) => <div key={c.id} onClick={() => void pick(c.id)} style={{ cursor: 'pointer', padding: '8px 6px', borderLeft: c.id === selId ? '4px solid #e9a400' : '3px solid transparent', background: c.id === selId ? '#fff6de' : 'transparent' }}>
+            <b>{c.full_name || c.phone}</b><br /><small>{c.country || 'unknown'} · {langName(c.slots?.detected_language)} · {String(c.mode).toUpperCase()} · {waitingLabel(c.waiting_minutes)}</small><br />
+            <small>{String(c.preview || '').replace(/\n/g, ' ').slice(0, 120)}</small>
+          </div>)}
+          {!filtered.length && <p>No waiting conversations.</p>}
+        </section>
+        <section className="card">
+          {!sel && <p>Select a customer from the list to see their full information and send a follow-up.</p>}
+          {sel && <>
+            <h2>{sel.full_name || sel.phone} · full customer information</h2>
+            <p className="muted">Phone {sel.phone || '—'} · {sel.country || 'country unknown'} · Language: {langName(slots.detected_language)} ({slots.detected_language || 'unknown'}) · Mode {String(sel.mode).toUpperCase()} · Priority {sel.priority_score || '—'} ({sel.priority_label || '—'})</p>
+            <p><b>Saved information:</b> {Object.keys(slots).length ? JSON.stringify(slots) : 'No structured slots saved yet — the full conversation below is the context.'}</p>
+            <p><b>Current vehicle:</b> {sel.current_stock_no ? ('stock ' + sel.current_stock_no) : 'none set'} · <b>Needs staff:</b> {sel.needs_staff ? (sel.needs_staff_reason || 'yes') : 'no'}</p>
+            <label>Follow-up message (customer language — edit before sending)<textarea rows={6} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={'Write the follow-up in ' + langName(slots.detected_language) + '...'} style={{ width: '100%' }} /></label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0' }}>
+              <button className="miniBtn" disabled={drafting} onClick={() => void makeDraft()}>{drafting ? 'Drafting...' : 'Draft follow-up in customer language'}</button>
+              <button className="btn" disabled={sending || !draft.trim()} onClick={() => void sendFollowup()}>{sending ? 'Sending...' : 'Send WhatsApp follow-up'}</button>
+            </div>
+            <details><summary>Full recent conversation ({msgs.length} loaded)</summary>
+              <div style={{ maxHeight: 320, overflow: 'auto', marginTop: 8 }}>{msgs.slice(-30).map((m: any) => <p key={m.id}><b>{m.sender}</b> · {date(m.created_at)}<br />{String(m.body || '').replace(/\n/g, ' ').slice(0, 500)}</p>)}</div>
+            </details>
+          </>}
+        </section>
+      </div>
+    </>}
+  </>;
+}

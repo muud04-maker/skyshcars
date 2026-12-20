@@ -61,6 +61,12 @@ export function classifyAgentEvent(eventType: unknown, status: unknown, details?
       summary: 'A Sales AI reply may contradict verified vehicle price or specification data.',
     };
   }
+  if (type === 'vehicle_year_mismatch' || data.issue === 'vehicle_year_mismatch') {
+    return {
+      issue: 'incorrect_vehicle_information', severity: 'high', priority: 97, immediateCorrection: true, requiresAiReview: true,
+      summary: 'Sales AI listed different model year(s) from the year the customer requested.',
+    };
+  }
   if (state === 'failed' && ['reply', 'ai_reply', 'work_agent', 'supervisor'].includes(type)) {
     return {
       issue: 'reply_failure', severity: 'high', priority: 90, immediateCorrection: type === 'reply', requiresAiReview: true,
@@ -115,6 +121,15 @@ export function detectStockPriceContradiction(
   return null;
 }
 
+/** Deterministic post-reply check: the customer named a model year, the reply named years, none match. */
+export function detectRequestedYearMismatch(customerText: unknown, reply: unknown) {
+  const years = (value: unknown) => [...new Set([...String(value || '').matchAll(/\b(19[89]\d|20[0-3]\d)\b/g)].map((m) => Number(m[1])))];
+  const requested = years(customerText); if (!requested.length) return null;
+  const mentioned = years(reply); if (!mentioned.length) return null;
+  if (mentioned.some((y) => requested.includes(y))) return null;
+  return { issue: 'vehicle_year_mismatch', requested_years: requested, mentioned_years: mentioned };
+}
+
 export function customerCorrectionForSignal(signal: SupervisionSignal, event: {
   event_id?: number; conversation_id?: number; customer_id?: number; details?: any;
 }) {
@@ -124,6 +139,14 @@ export function customerCorrectionForSignal(signal: SupervisionSignal, event: {
       body: 'For this customer only: do not repeat the previous answer. Read the latest unanswered question and continue with one new, useful step. If the facts are missing, say what is missing and ask one concise clarifying question.',
       reason: 'Sales AI reply repeated the previous answer.',
       completion: 'Completed after the next customer-relevant Sales AI reply is sent and verified.',
+      expiresHours: 24,
+    };
+  }
+  if (signal.issue === 'incorrect_vehicle_information' && Array.isArray(data.requested_years) && data.requested_years.length) {
+    return {
+      body: `For this customer only: the customer specifically asked about ${data.requested_years.join('/')}. Never present a different model year as if it matches. If the exact year is not listed, say so honestly and offer only real available alternatives with their different years shown. Do not repeat the previous wrong-year list.`,
+      reason: 'Sales AI listed the wrong model year versus the customer request.',
+      completion: 'Completed after Sales AI handles the next customer-relevant step with the requested year honestly addressed.',
       expiresHours: 24,
     };
   }

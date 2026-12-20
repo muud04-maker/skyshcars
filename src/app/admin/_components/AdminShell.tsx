@@ -54,6 +54,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/all-history', label: 'All History', icon: History },
       { href: '/admin/customer-history', label: 'Customer History', icon: ContactRound },
       { href: '/admin/whatsapp-groups', label: 'WhatsApp Groups', icon: MessagesSquare },
+      { href: '/admin/sales-inbox', label: 'Sales WhatsApp Inbox', icon: MessagesSquare },
       { href: '/admin/whatsapp-health', label: 'WhatsApp Diagnostics', icon: Activity },
     ],
   },
