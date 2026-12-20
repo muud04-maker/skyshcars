@@ -228,6 +228,8 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         // The stored current unit may have become Sold/Reserved after it left the AI Catalog.
         // Keep its real status instead of forgetting the vehicle and asking "Which vehicle?".
         if (!current && currentId) current = await publicVehicleByStockOrUrl('/vehicles/' + currentId).catch(() => null);
+        // A customer message that directly names a stock number / vehicle URL must resolve to that vehicle immediately (not ask which one).
+        if (!current && namedVehicle) current = namedVehicle;
         const namesAnother = !!(named?.brand && current && String(current.brand || '').toLowerCase() !== String(named.brand).toLowerCase());
         const exactReferralNotQuotable = !!(i.referral && i.referralAiEnabled === false);
         if (exactReferralNotQuotable && current && String(current.status || 'available').toLowerCase() === 'available') {
