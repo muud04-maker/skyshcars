@@ -13,7 +13,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import styles from './SkyCarsHomepage.module.css';
-import {CurrencyPrice} from '../CurrencyTools';
+import {CurrencyPrice, CurrencySwitcher} from '../CurrencyTools';
 
 export type SkyVehicle = {
   id: string | number;
@@ -136,6 +136,7 @@ export default function SkyCarsHomepage({
           <button type="submit" aria-label="Search"><Search size={23} strokeWidth={2.2} /></button>
         </form>
         <div className={styles.actions}>
+          <CurrencySwitcher/>
           <a href={accountUrl}><UserRound /><span>Account</span></a>
           <a href={savedUrl}><Heart /><span>Saved</span></a>
           <a href={cartUrl} aria-label="Cart and saved vehicle shortlist"><span className={styles.cartIcon}><ShoppingCart /><b>0</b></span><span>Cart</span></a>
