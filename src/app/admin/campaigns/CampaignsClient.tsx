@@ -47,7 +47,7 @@ export default function CampaignsClient(){
 
   return <div style={{display:'grid',gap:18}}>
     <section className="card">
-      <div className="sectionHead"><div><h2>Today&apos;s Advertisements</h2><p className="muted">Link every active advertisement to its exact vehicle. Exact Meta referral data and the customer&apos;s own vehicle choice always outrank campaign context.</p></div><span className="badge">{ads.filter(a=>a.status==='active').length} active</span></div>
+      <div className="sectionHead"><div><h2>Today&apos;s Advertisements</h2><p className="muted"><b>Paid advertising is manual only.</b> These records only give the AI agents context about which vehicles you are advertising. No AI agent can create, activate, pause, retarget or change the budget of any paid Meta campaign. Organic Facebook publication is a separate control on the Social Publishing page.</p><p className="muted">Link every active advertisement to its exact vehicle. Exact Meta referral data and the customer&apos;s own vehicle choice always outrank campaign context.</p></div><span className="badge">{ads.filter(a=>a.status==='active').length} active</span></div>
       <div className="formGrid">
         <label>Search inventory<input value={q} onChange={e=>setQ(e.target.value)} placeholder="Stock, make, model, year or price" /></label>
         <label>Vehicle<select value={ad.vehicle_id} onChange={e=>setAd({...ad,vehicle_id:e.target.value})}><option value="">Choose available vehicle</option>{choices.map(v=><option key={v.id} value={v.id}>{v.stock_no} - {v.model_year||''} {v.brand||''} {v.model||''} - ${Number(v.price_usd||0).toLocaleString()}</option>)}</select></label>

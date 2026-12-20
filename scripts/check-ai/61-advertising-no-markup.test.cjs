@@ -26,3 +26,15 @@ test('no paid-advertising create/activate/budget controls are introduced in the 
   const ad=read('src/lib/ad-campaigns.ts');
   assert.doesNotMatch(ad,/createAd|activateAd|adBudget|adAccount/);
 });
+
+
+test('ad campaign insert column count matches values and last-success uses a real column',()=>{
+  const ac=read('src/lib/ad-campaigns.ts');
+  const ins=ac.match(/INSERT INTO ai_ad_campaigns\(([\s\S]*?)\)\s*VALUES\(([^)]*)\)/);
+  assert.ok(ins);
+  assert.equal(ins[1].split(',').length,11);
+  assert.equal((ins[2].match(/\?/g)||[]).length,11);
+  const gr=read('src/lib/group-reader.ts');
+  assert.match(gr,/MAX\(COALESCE\(finished_at,started_at\)\)/);
+  assert.doesNotMatch(gr,/MAX\(created_at\) at FROM whatsapp_sync_runs/);
+});

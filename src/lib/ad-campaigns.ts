@@ -58,9 +58,8 @@ export async function saveAdCampaign(input: any, actor = 'admin') {
     vehicleId, String(input.facebook_ref || '').trim().slice(0, 191) || null,
     String(input.notes || '').trim().slice(0, 4000) || null,
     String(input.ai_instructions || '').trim().slice(0, 4000) || null,
-    String(input.target_country || '').trim().slice(0, 80) || null,
     Math.max(-100, Math.min(100, Math.round(Number(input.priority) || 0))),
-    sqlDate(input.starts_at), sqlDate(input.ends_at), status, input.featured ? 1 : 0, actor,
+    sqlDate(input.starts_at), sqlDate(input.ends_at), String(input.target_country || '').trim().slice(0, 80) || null, status, input.featured ? 1 : 0, actor,
   ];
   const id = Number(input.id);
   if (id) {
@@ -70,7 +69,7 @@ export async function saveAdCampaign(input: any, actor = 'admin') {
   }
   const [result]: any = await db().execute(`INSERT INTO ai_ad_campaigns(
     vehicle_id,facebook_ref,notes,ai_instructions,priority,starts_at,ends_at,target_country,status,featured,created_by
-  ) VALUES(?,?,?,?,?,?,?,?,?,?)`, values);
+  ) VALUES(?,?,?,?,?,?,?,?,?,?,?)`, values);
   return { ok: true, id: Number(result.insertId) };
 }
 

@@ -243,7 +243,7 @@ export async function groupReaderDashboard(){
   await ensureGroupReaderSchema();
   const [groups,bridges,runs,latest,counts,changes]=await Promise.all([
     listGroupSources(),listBridgeStatus(),syncRunStatus('primary'),
-    one<any>(`SELECT MAX(created_at) at FROM whatsapp_sync_runs WHERE state='succeeded'`).catch(()=>null),
+    one<any>(`SELECT MAX(COALESCE(finished_at,started_at)) at FROM whatsapp_sync_runs WHERE state='succeeded'`).catch(()=>null),
     one<any>(`SELECT
       SUM(match_status='new') new_vehicles,
       SUM(match_status='confirmed') existing_vehicles,
@@ -340,7 +340,7 @@ export async function ensureWhatsAppGroupMembersSchema(){
     participant_id VARCHAR(191) NOT NULL,
     phone VARCHAR(32) NULL,
     display_name VARCHAR(191) NULL,
-    role VARCHAR(20) NULL,
+    member_role VARCHAR(20) NULL,
     is_admin TINYINT NOT NULL DEFAULT 0,
     customer_id BIGINT UNSIGNED NULL,
     active TINYINT NOT NULL DEFAULT 1,
@@ -357,13 +357,14 @@ export async function ensureWhatsAppGroupMembersSchema(){
     INDEX(group_id,created_at)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
 }
+export async function migrateWhatsAppGroupMemberRoles(){await ensureWhatsAppGroupMembersSchema();try{await db().execute('ALTER TABLE whatsapp_group_members CHANGE COLUMN `role` member_role VARCHAR(20) NULL');}catch{}}
 export async function saveWhatsAppGroupMembers(payload:any){
-  await ensureWhatsAppGroupMembersSchema();
+  await ensureWhatsAppGroupMembersSchema(); await migrateWhatsAppGroupMemberRoles();
   const groupId=String(payload.groupId||'').trim().slice(0,191);
   if(!groupId) throw new Error('group_id required');
   const groupName=String(payload.groupName||'').trim().slice(0,191)||null;
   const participants=Array.isArray(payload.participants)?payload.participants:[];
-  const previous=await rows<any>('SELECT participant_id,display_name,role FROM whatsapp_group_members WHERE group_id=? AND active=1',[groupId]);
+  const previous=await rows<any>('SELECT participant_id,display_name,member_role FROM whatsapp_group_members WHERE group_id=? AND active=1',[groupId]);
   const prev=new Map(previous.map((r:any)=>[String(r.participant_id),r]));
   const seen=new Set<string>();
   let matched=0;
@@ -374,17 +375,17 @@ export async function saveWhatsAppGroupMembers(payload:any){
     if(phoneRaw){ const c:any=await one<any>("SELECT id FROM customers WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone,'+',''),' ',''),'-',''),'(',''),')','')=? OR phone=? LIMIT 1",[phoneRaw,'+'+phoneRaw]).catch(()=>null); customerId=c?.id||null; }
     if(customerId) matched++;
     const role=String(part.role||'member').slice(0,20);
-    await db().execute(`INSERT INTO whatsapp_group_members(group_id,group_name,participant_id,phone,display_name,role,is_admin,customer_id,active,first_seen_at,last_seen_at)
+    await db().execute(`INSERT INTO whatsapp_group_members(group_id,group_name,participant_id,phone,display_name,member_role,is_admin,customer_id,active,first_seen_at,last_seen_at)
       VALUES(?,?,?,?,?,?,?,?,1,NOW(),NOW()) ON DUPLICATE KEY UPDATE group_name=VALUES(group_name),phone=VALUES(phone),display_name=VALUES(display_name),
-      role=VALUES(role),is_admin=VALUES(is_admin),customer_id=VALUES(customer_id),active=1,last_seen_at=NOW()`,
+      member_role=VALUES(member_role),is_admin=VALUES(is_admin),customer_id=VALUES(customer_id),active=1,last_seen_at=NOW()`,
       [groupId,groupName,pid,phoneRaw,String(part.display_name||part.name||'').slice(0,191)||null,role,role.includes('admin')?1:0,customerId]);
     const old:any=prev.get(pid);
     if(!old) await db().execute('INSERT INTO whatsapp_group_membership_events(group_id,participant_id,display_name,change_type,details) VALUES(?,?,?,?,?)',[groupId,pid,String(part.display_name||'').slice(0,191)||null,'added','First verified participant snapshot']).catch(()=>null);
-    else if(String(old.role||'')!==role) await db().execute('INSERT INTO whatsapp_group_membership_events(group_id,participant_id,display_name,change_type,details) VALUES(?,?,?,?,?)',[groupId,pid,String(part.display_name||'').slice(0,191)||null,'role_changed',String(old.role||'')+' -> '+role]).catch(()=>null);
+    else if(String(old.member_role||'')!==role) await db().execute('INSERT INTO whatsapp_group_membership_events(group_id,participant_id,display_name,change_type,details) VALUES(?,?,?,?,?)',[groupId,pid,String(part.display_name||'').slice(0,191)||null,'role_changed',String(old.member_role||'')+' -> '+role]).catch(()=>null);
   }
   for(const [pid,old] of prev){ if(seen.has(pid)) continue; await db().execute('UPDATE whatsapp_group_members SET active=0,updated_at=NOW() WHERE group_id=? AND participant_id=?',[groupId,pid]).catch(()=>null); await db().execute('INSERT INTO whatsapp_group_membership_events(group_id,participant_id,display_name,change_type,details) VALUES(?,?,?,?,?)',[groupId,pid,(old as any).display_name||null,'removed','Not present in latest verified participant snapshot']).catch(()=>null); }
   await db().execute('UPDATE whatsapp_group_sources SET last_seen_at=NOW() WHERE group_external_id=?',[groupId]).catch(()=>null);
   return {ok:true,group_id:groupId,participants:seen.size,customer_matches:matched};
 }
-export async function listWhatsAppGroupMembers(){await ensureWhatsAppGroupMembersSchema();return rows<any>(`SELECT m.id,m.group_id,m.group_name,m.participant_id,m.phone,m.display_name,m.role,m.is_admin,m.customer_id,m.active,m.first_seen_at,m.last_seen_at,c.full_name customer_name,c.phone customer_phone FROM whatsapp_group_members m LEFT JOIN customers c ON c.id=m.customer_id WHERE m.active=1 ORDER BY m.group_id,m.is_admin DESC,m.display_name LIMIT 2000`);}
+export async function listWhatsAppGroupMembers(){await ensureWhatsAppGroupMembersSchema(); await migrateWhatsAppGroupMemberRoles();return rows<any>(`SELECT m.id,m.group_id,m.group_name,m.participant_id,m.phone,m.display_name,m.member_role,m.is_admin,m.customer_id,m.active,m.first_seen_at,m.last_seen_at,c.full_name customer_name,c.phone customer_phone FROM whatsapp_group_members m LEFT JOIN customers c ON c.id=m.customer_id WHERE m.active=1 ORDER BY m.group_id,m.is_admin DESC,m.display_name LIMIT 2000`);}
 export async function listWhatsAppGroupMembershipEvents(limit=100){await ensureWhatsAppGroupMembersSchema();return rows<any>(`SELECT * FROM whatsapp_group_membership_events ORDER BY id DESC LIMIT ${Math.max(1,Math.min(500,Number(limit)||100))}`);}

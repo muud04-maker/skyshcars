@@ -8,7 +8,7 @@ export default function WhatsAppGroupsClient() {
   const members = useMemo(() => { const a = d?.members || []; const n = q.trim().toLowerCase(); return n ? a.filter((m: any) => String(m.display_name || m.customer_name || '').toLowerCase().includes(n) || String(m.phone || '').includes(n)) : a; }, [d, q]);
   if (!d) return <p>{msg || 'Loading WhatsApp group data…'}</p>;
   const b = d.bridges?.[0] || {}; const grp = (d.groups || [])[0] || {}; const mm = d.members || [];
-  const role: any = {}; let matched = 0; for (const m of mm) { role[m.role || 'member'] = (role[m.role || 'member'] || 0) + 1; if (m.customer_id) matched++; }
+  const role: any = {}; let matched = 0; for (const m of mm) { role[m.member_role || 'member'] = (role[m.member_role || 'member'] || 0) + 1; if (m.customer_id) matched++; }
   return <>
     <section className="stats">
       <div className="stat"><b>{b.status || 'never'}</b><span>Bridge state · heartbeat {dt(b.last_heartbeat_at)}</span></div>
@@ -24,7 +24,7 @@ export default function WhatsAppGroupsClient() {
       <p className="muted">WhatsApp did not return display names for these participant objects; names shown come from matching Sky Cars customer records. Numbers come from the verified participant IDs.</p>
       <label>Search name or number<input value={q} onChange={e => setQ(e.target.value)} placeholder="Search" /></label>
       <div className="agentTableWrap"><table className="agentTable"><thead><tr><th>Name (customer record)</th><th>Phone</th><th>Role</th><th>Customer</th><th>Last verified</th></tr></thead>
-      <tbody>{members.map((m: any) => <tr key={m.id}><td>{m.customer_name || m.display_name || '—'}</td><td>{m.phone || '—'}</td><td>{m.role}</td><td>{m.customer_id ? <a href={'/admin/customers?search=' + encodeURIComponent(m.phone || '')}>customer #{m.customer_id}</a> : 'no confirmed customer record'}</td><td>{dt(m.last_seen_at)}</td></tr>)}
+      <tbody>{members.map((m: any) => <tr key={m.id}><td>{m.customer_name || m.display_name || '—'}</td><td>{m.phone || '—'}</td><td>{m.member_role}</td><td>{m.customer_id ? <a href={'/admin/customers?search=' + encodeURIComponent(m.phone || '')}>customer #{m.customer_id}</a> : 'no confirmed customer record'}</td><td>{dt(m.last_seen_at)}</td></tr>)}
       {!members.length && <tr><td colSpan={5}>No verified member snapshot yet. Unknown — not “not a member”.</td></tr>}</tbody></table></div>
     </section>
     <section className="card">
