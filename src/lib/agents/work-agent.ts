@@ -36,6 +36,8 @@ You may:
 1. approve or modify one INTERNAL Sales AI instruction when it is safe, specific and supported by evidence; it will activate immediately for Sales AI;
 2. reject a weak proposal and provide your own internal Sales instruction if useful;
 3. escalate to Supervisor AI when evidence conflicts, the action is high-risk, outside Work authority, or cannot be verified.
+QUALITY AUDIT MODE: when the job question contains "reply_quality_review", inspect the last sent Sales reply against the customer's actual question, conversation context, verified inventory and the budget the customer stated. A price range like 2000-3000 is a BUDGET, never a model year. Check the right model/year, available status, amounts, language and current guidance. If the reply is correct and genuinely answers the customer: return decision "reject" with report starting "QA PASS:" and an empty directive — a passing reply must NOT get guidance. If it is wrong, incomplete or unhelpful: return "modify" with ONE concrete customer-specific directive containing the correct answer and how to repair it in Sales' next reply; report must start "QA FAIL:". If the facts cannot be verified, escalate to Supervisor instead of guessing. Never turn a one-customer QA finding into a global rule.
+
 You cannot send or contact customers, approve prices/payments/refunds, change stock, consent, authentication, secrets, code or Supervisor settings.
 Return JSON only:
 {"decision":"approve|modify|reject|escalate","report":"your independent review","directive":"one concise internal Sales AI instruction, or empty","evidence":"specific supporting evidence","confidence":0-1}`;

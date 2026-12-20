@@ -11,7 +11,8 @@ export type SupervisionIssue =
   | 'unresolved_customer_question'
   | 'incorrect_vehicle_information'
   | 'missed_sales_opportunity'
-  | 'unexpected_agent_failure';
+  | 'unexpected_agent_failure'
+  | 'reply_quality_review';
 
 export type SupervisionSignal = {
   issue: SupervisionIssue;
@@ -45,6 +46,10 @@ export function classifyAgentEvent(eventType: unknown, status: unknown, details?
   const state = String(status || '').toLowerCase();
   const data = parseDetails(details);
 
+  if (type === 'reply_quality_review') {
+    return { issue: 'reply_quality_review', severity: 'low', priority: 58, immediateCorrection: false, requiresAiReview: true,
+      summary: 'Review the last Sales AI reply against the customer question, verified facts, stated budget, correct model/year, language and guidance.' };
+  }
   if (type === 'reply_repeat_guarded' || type === 'repeated_reply' || data.reason === 'repeated_answer') {
     return {
       issue: 'repeated_answer', severity: 'high', priority: 88, immediateCorrection: true, requiresAiReview: false,
@@ -124,7 +129,8 @@ export function detectStockPriceContradiction(
 /** Deterministic post-reply check: the customer named a model year, the reply named years, none match. */
 export function detectRequestedYearMismatch(customerText: unknown, reply: unknown) {
   const years = (value: unknown) => [...new Set([...String(value || '').matchAll(/\b(19[89]\d|20[0-3]\d)\b/g)].map((m) => Number(m[1])))];
-  const requested = years(customerText); if (!requested.length) return null;
+  const budgetRanges = /\b(?:between\s+|from\s+)?\$?(?:\d{1,2}(?:,\d{3})|\d{4})\s*(?:-|–|—|\bto\b|\band\b)\s*\$?(?:\d{1,2}(?:,\d{3})|\d{4})\b/gi;
+  const requested = years(String(customerText || '').replace(budgetRanges, ' ')); if (!requested.length) return null;
   const mentioned = years(reply); if (!mentioned.length) return null;
   if (mentioned.some((y) => requested.includes(y))) return null;
   return { issue: 'vehicle_year_mismatch', requested_years: requested, mentioned_years: mentioned };

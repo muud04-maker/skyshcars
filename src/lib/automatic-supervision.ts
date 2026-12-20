@@ -69,7 +69,7 @@ export async function observeAgentEvent(input: {
   if (!signal) return null;
   await ensureAutomaticSupervisionSchema();
   const conversationId = Number(input.conversationId || 0) || null;
-  if (conversationId) {
+  if (conversationId && signal.issue !== 'reply_quality_review') {
     const recent = await one<any>(`SELECT id,status FROM agent_supervision_queue
       WHERE conversation_id=? AND issue_type=? AND created_at>=NOW()-INTERVAL 1 HOUR
       ORDER BY id DESC LIMIT 1`, [conversationId, signal.issue]);

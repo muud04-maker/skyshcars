@@ -94,6 +94,7 @@ const deps: EngineDeps = {
         const mismatch=detectStockPriceContradiction(text,vehicle);
         if(mismatch)await agentEvent(id,null,'price_mismatch','failed',mismatch);
         try{const lastCustomer=await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND sender='customer' AND direction='inbound' ORDER BY id DESC LIMIT 1`,[id]); const ym=detectRequestedYearMismatch(lastCustomer?.body||'',text); if(ym) await agentEvent(id,null,'vehicle_year_mismatch','failed',ym);}catch{}
+        try{const lastCustomer=await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND sender='customer' AND direction='inbound' ORDER BY id DESC LIMIT 1`,[id]); if(lastCustomer?.body) await agentEvent(id,null,'reply_quality_review','ok',{message_id:messageId,customer_text:String(lastCustomer.body).slice(0,2000),reply_text:String(text||'').slice(0,6000)});}catch{}
       }catch{}
     }
     return messageId;
