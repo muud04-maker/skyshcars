@@ -12,8 +12,8 @@ export async function GET(req: Request) {
       feed: `/feed?limit=20&fields=id,message,created_time,permalink_url,status_type,is_published,call_to_action`,
     };
     const suffix = paths[what] || paths.page;
-    const url = GRAPH + '/' + page + (suffix.startsWith('?') ? suffix : suffix);
-    const r = await fetch(url + (suffix.startsWith('?') ? '&' : '?') + 'access_token=' + encodeURIComponent(token));
+    const url = GRAPH + '/' + page + suffix;
+    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
     const j = await r.json().catch(() => null);
     return Response.json({ status: r.status, what, data: j }, { status: 200 });
   } catch (e: any) { return Response.json({ error: String(e?.message || e) }, { status: 400 }); }
