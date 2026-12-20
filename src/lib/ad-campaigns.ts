@@ -77,10 +77,12 @@ export async function activeAdVehicleForSource(sourceId: unknown) {
   const ref = String(sourceId || '').trim();
   if (!ref) return null;
   await ensureAdCampaignSchema();
-  return one<any>(`SELECT id,vehicle_id,priority,ai_instructions,notes,facebook_ref,target_country,starts_at,ends_at FROM ai_ad_campaigns
+  // A shared multi-vehicle post may point at several campaigns. Never guess one vehicle from an ambiguous ref.
+  const matches=await rows<any>(`SELECT id,vehicle_id,priority,ai_instructions,notes,facebook_ref,target_country,starts_at,ends_at FROM ai_ad_campaigns
     WHERE facebook_ref=? AND status='active'
       AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW())
-    ORDER BY priority DESC,featured DESC,updated_at DESC LIMIT 1`, [ref]);
+    ORDER BY priority DESC,featured DESC,updated_at DESC LIMIT 2`, [ref]);
+  return matches.length===1?matches[0]:null;
 }
 
 export async function recentActiveAdContext(limit = 6) {
