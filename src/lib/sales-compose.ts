@@ -21,7 +21,7 @@ import { createTask } from './staff-tasks';
 import { DEFAULT_POLICY, getBusinessPolicy, policyNote } from './business-policy';
 import { isGenericOnly, normalize } from './ai-rules/match';
 import { planPhotosForVehicles } from './whatsapp-photos';
-import { yearsIn, namedSpecificModel, narrowToNamedModel } from './ai-rules/photo-pick';
+import { yearsIn, namedSpecificModel, narrowToNamedModel, sameModel } from './ai-rules/photo-pick';
 import { decideHold } from './ai-rules/answer-guard';
 import { staffReferenceNote } from './staff-playbook';
 import { setCurrentCar } from './conversation-state';
@@ -293,7 +293,8 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         let modelPhotos: any = null;
         if (inv.kind === 'brand' && matched.length > 1) {
           const modelUnits = narrowToNamedModel(matched, invText);
-          if (namedSpecificModel(matched, modelUnits)) {
+          const sameNamedModel = modelUnits.length > 0 && modelUnits.length === matched.length && sameModel(modelUnits);
+          if (namedSpecificModel(matched, modelUnits) || sameNamedModel) {
             const requestedYears = [...new Set([...yearsIn(i.words), ...(invText === i.words ? [] : yearsIn(invText))])];
             const targetYears = requestedYears.length ? requestedYears : yearsIn(recent);
             if (targetYears.length) {
