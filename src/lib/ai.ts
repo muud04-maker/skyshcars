@@ -38,7 +38,8 @@ export function extractTerms(text: string) {
   const words = clean.split(/\s+/).filter(Boolean);
   const stockSc = [...text.matchAll(/\bSC\s?-?(\d{1,6})\b/gi)].map(m => 'SC' + m[1].padStart(5, '0'));
   const stockSky = [...text.matchAll(/\bSKY-[A-Z0-9-]{5,40}\b/gi)].map(m => m[0].toUpperCase());
-  const stock = [...new Set([...stockSc, ...stockSky])];
+  const stockNew = [...text.matchAll(/\bA\d{3,}\b/gi)].map(m => m[0].toUpperCase());
+  const stock = [...new Set([...stockSc, ...stockSky, ...stockNew])];
   const terms = words.filter(w => w.length >= 2 && !STOP.has(w) && !/^\d{1,3}$/.test(w)).slice(0, 8);
   const years = words.filter(w => /^(19[89]\d|20[0-3]\d)$/.test(w)).map(Number);
   const category = /\b(motorcycles?|motorbikes?|bikes?|moto)\b/i.test(text) ? 'motorcycle'
@@ -61,6 +62,7 @@ async function findVehicles(text: string) {
       (SELECT COUNT(*) FROM vehicle_media m WHERE m.vehicle_id=vehicles.id AND ${exactPhotoSql('m')}) exact_photo_count`;
     const r = await rows<any>(`SELECT ${cols} FROM vehicles WHERE stock_no IN (${stock.map(() => '?').join(',')}) AND ${aiCond}`, stock);
     if (r.length) return r;
+    try { const sa=await import('./stock-alias'); const ids=await sa.stockAliasVehicleIds(stock); if(ids.length){ const ar=await rows<any>(`SELECT ${cols} FROM vehicles WHERE id IN (${ids.map(()=>'?').join(',')}) AND ${aiCond}`, ids); if(ar.length)return ar; } } catch {}
   }
   const cars = await loadAiCars(400);
   const m = matchVehicles(text, cars as any);
@@ -111,6 +113,7 @@ async function unavailableRequested(text: string) {
   const { stock } = extractTerms(text);
   if (!stock.length) return [];
   const r = await rows<any>(`SELECT stock_no,status FROM vehicles WHERE stock_no IN (${stock.map(() => '?').join(',')}) AND NOT (${await aiCarSql('vehicles')})`, stock);
+    try { const sa=await import('./stock-alias'); const ids=await sa.stockAliasVehicleIds(stock); if(ids.length){ const ar=await rows<any>(`SELECT stock_no,status FROM vehicles WHERE id IN (${ids.map(()=>'?').join(',')}) AND NOT (${await aiCarSql('vehicles')})`, ids); for(const x of ar)r.push(x); } } catch {}
   return r.map(x => ({ stock_no: x.stock_no, status: x.status === 'reserved' ? 'reserved' : x.status === 'sold' ? 'sold' : 'not_available' }));
 }
 

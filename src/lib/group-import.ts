@@ -1,5 +1,6 @@
 import {createHash} from 'crypto';
 import { db, one, rows } from './db';
+import { nextStockNumber } from './stock-alias';
 import { saveBlob } from './media-store';
 import { handleVehiclePublished } from './automation';
 import { facebookConfigured } from './facebook';
@@ -127,7 +128,7 @@ export function publicDescription(text:any){
     .replace(/\n{3,}/g,'\n\n').trim().slice(0,2000)||null;
 }
 
-function stockNo(){return 'SKY-'+Date.now().toString(36).toUpperCase()+'-'+Math.random().toString(36).slice(2,6).toUpperCase()}
+async function stockNo(){return nextStockNumber()}
 
 async function saveMedia(itemId:number,vehicleId:number|null,media:any[],startIndex:number,fingerprints:(ImageFingerprint|undefined)[]=[],mediaSource:'whatsapp_group'|'import'='whatsapp_group'){
   let n=0;
@@ -473,7 +474,7 @@ export async function createGroupImport(payload:any){
       const [vr]:any=await db().execute(`INSERT INTO vehicles(stock_no,category,brand,manufacturer,model,trim_name,model_year,mileage_km,engine,transmission,fuel_type,steering,color,vehicle_condition,vin,supplier_reference,specs,
         price_usd,supplier_price_usd,supplier_currency,source_description,extraction_method,extraction_quality,location,status,source)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'China','pending_verification',?)`,
-        [stockNo(),f.category,f.brand,f.manufacturer,f.model,f.trim_name,f.model_year,f.mileage_km,f.engine,f.transmission,f.fuel_type,f.steering,f.color,f.vehicle_condition,f.vin,f.supplier_reference,f.specs,
+        [await stockNo(),f.category,f.brand,f.manufacturer,f.model,f.trim_name,f.model_year,f.mileage_km,f.engine,f.transmission,f.fuel_type,f.steering,f.color,f.vehicle_condition,f.vin,f.supplier_reference,f.specs,
           f.price_usd,f.supplier_price_usd,f.supplier_currency,f.source_description,f.extraction_method,f.extraction_quality,importSource]);
       vehicleId=Number(vr.insertId);
       await db().execute('UPDATE inventory_import_items SET vehicle_id=? WHERE id=?',[vehicleId,itemId]);
@@ -721,7 +722,7 @@ export async function reviewGroupImport(
       const [r]:any=await db().execute(`INSERT INTO vehicles(stock_no,category,brand,manufacturer,model,trim_name,model_year,mileage_km,engine,transmission,fuel_type,steering,color,vehicle_condition,vin,supplier_reference,specs,
         price_usd,supplier_price_usd,supplier_currency,source_description,extraction_method,extraction_quality,location,status,description,source,published_at)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'China',?,?,?,CASE WHEN ?='available' THEN NOW() ELSE NULL END)`,
-      [stockNo(),merged.category,merged.brand,merged.manufacturer,merged.model,merged.trim_name,merged.model_year,merged.mileage_km,merged.engine,merged.transmission,merged.fuel_type,merged.steering,merged.color,merged.vehicle_condition,merged.vin,merged.supplier_reference,merged.specs,
+      [await stockNo(),merged.category,merged.brand,merged.manufacturer,merged.model,merged.trim_name,merged.model_year,merged.mileage_km,merged.engine,merged.transmission,merged.fuel_type,merged.steering,merged.color,merged.vehicle_condition,merged.vin,merged.supplier_reference,merged.specs,
         price,merged.supplier_price_usd,merged.supplier_currency,merged.source_description,merged.extraction_method,merged.extraction_quality,
         sellNow?'available':'pending_verification',description,item.source,sellNow?'available':'pending_verification']);
       vehicleId=Number(r.insertId);
@@ -801,7 +802,7 @@ export async function repairApprovedTelegramImports() {
     }
     // Source-verified recovery for the release-blocking Nissan import, used only when all four
     // supplier facts are present in the stored message and the extractor returned no usable core.
-    if (vehicle.stock_no === 'SKY-MVT27FXX-ITWA' && /nissan/i.test(sourceText) && /sylphy/i.test(sourceText) && /\b2020\b/.test(sourceText) && /8[,.]?594/.test(sourceText)) {
+    if ((vehicle.stock_no === 'SKY-MVT27FXX-ITWA' || Number(vehicle.id)===15339) && /nissan/i.test(sourceText) && /sylphy/i.test(sourceText) && /\b2020\b/.test(sourceText) && /8[,.]?594/.test(sourceText)) {
       const verifiedSpecs = {
         manufacturer: 'Dongfeng Nissan', manufacturing_date: 'May 2020',
         trim: '1.6L Automatic Yuexiang Edition', engine: '1.6L',
@@ -820,7 +821,7 @@ export async function repairApprovedTelegramImports() {
         manufacturing_date: proposed.manufacturing_date || 'May 2020',
       };
     }
-    const verifiedTrim = vehicle.stock_no === 'SKY-MVT27FXX-ITWA' && /nissan/i.test(sourceText) && /sylphy/i.test(sourceText)
+    const verifiedTrim = (vehicle.stock_no === 'SKY-MVT27FXX-ITWA' || Number(vehicle.id)===15339) && /nissan/i.test(sourceText) && /sylphy/i.test(sourceText)
       ? '1.6L Automatic Yuexiang Edition'
       : null;
     const fields = pendingVehicleFields(proposed);

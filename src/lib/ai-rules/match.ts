@@ -112,6 +112,8 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
   // 1. Exact stock number ("SC-10234", "SC 10234") or a full SKY-… stock code.
   const skyStockQuery = Array.from(new Set((q.match(/sky-[a-z0-9-]{5,40}/g) || [])));
   if (skyStockQuery.length) { const skyHit = list.filter((v) => v.stock_no && skyStockQuery.includes(String(v.stock_no).toLowerCase())); if (skyHit.length === 1) return { kind: 'one', vehicle: skyHit[0], reason: 'stock_number' }; if (skyHit.length > 1) return { kind: 'candidates', list: skyHit.slice(0, 6), reason: 'stock_number' }; }
+  const newStockQuery = Array.from(new Set((q.match(/\ba\d{3,}\b/g) || [])));
+  if (newStockQuery.length) { const newHit = list.filter((v) => v.stock_no && newStockQuery.includes(String(v.stock_no).toLowerCase())); if (newHit.length === 1) return { kind: 'one', vehicle: newHit[0], reason: 'stock_number' }; if (newHit.length > 1) return { kind: 'candidates', list: newHit.slice(0, 6), reason: 'stock_number' }; }
   // 1. Exact stock number ("SC-10234", "sc 10234").
   const stockQuery = Array.from(new Set((q.match(/sc[\s-]?0*\d{1,6}/g) || []).map(stockDigits).filter(Boolean)));
   if (stockQuery.length) {

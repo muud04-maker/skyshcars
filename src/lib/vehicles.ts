@@ -234,16 +234,20 @@ export async function publicVehicleByStockOrUrl(text: unknown) {
   const stock = (/(?:\bstock\s*(?:number|no\.?)?\s*[:#]?\s*|\bsc[-\s]?)0*(\d{2,7})\b/i.exec(t)?.[1] || '');
   const stockNo = stock ? 'SC' + String(stock).padStart(5, '0') : '';
   const skyStock = (/\bSKY-[A-Z0-9-]{5,40}\b/i.exec(t)?.[0] || '').toUpperCase();
-  if (!urlId && !stockNo && !skyStock) return null;
+  const newStock = (/\bA\d{3,}\b/i.exec(t)?.[0] || '').toUpperCase();
+  if (!urlId && !stockNo && !skyStock && !newStock) return null;
   if (!dbConfigured()) {
     const list = combinedFallbackInventory();
     return list.find((v: any) => (urlId && String(v.id) === urlId) || (skyStock && String(v.stock_no || '').toUpperCase() === skyStock) || (stockNo && String(v.stock_no || '').replace(/\D/g, '').replace(/^0+/, '') === String(stock).replace(/^0+/, ''))) || null;
   }
   try {
-    const where = urlId ? 'v.id=?' : skyStock ? 'UPPER(v.stock_no)=?' : `REPLACE(REPLACE(v.stock_no,'-',''),' ','')=?`;
-    const arg = urlId ? Number(urlId) : skyStock || stockNo;
-    const row = await one<any>(`SELECT v.* FROM vehicles v WHERE ${where} AND ${publicStatusCondition('all', 'v')} AND ${NOT_PENDING_GROUP}
+    const where = urlId ? 'v.id=?' : newStock ? 'UPPER(v.stock_no)=?' : skyStock ? 'UPPER(v.stock_no)=?' : `REPLACE(REPLACE(v.stock_no,'-',''),' ','')=?`;
+    const arg = urlId ? Number(urlId) : newStock || skyStock || stockNo;
+    let row = await one<any>(`SELECT v.* FROM vehicles v WHERE ${where} AND ${publicStatusCondition('all', 'v')} AND ${NOT_PENDING_GROUP}
       AND NOT (v.category='motorcycle' AND (TRIM(COALESCE(v.brand,''))='' OR TRIM(COALESCE(v.model,''))='')) LIMIT 1`, [arg]);
+    if (!row && (stockNo || skyStock || newStock)) {
+      try { const sa=await import('./stock-alias'); const aid=await sa.resolveStockAliasVehicleId(newStock || skyStock || stockNo); if (aid) row=await one<any>(`SELECT v.* FROM vehicles v WHERE v.id=? AND ${publicStatusCondition('all', 'v')} AND ${NOT_PENDING_GROUP} LIMIT 1`, [aid]); } catch {}
+    }
     return row || null;
   } catch { return null; }
 }
