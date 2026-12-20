@@ -36,7 +36,9 @@ const STOP = new Set(('a an the and or but is are was were be do does did have h
 export function extractTerms(text: string) {
   const clean = text.toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, ' ');
   const words = clean.split(/\s+/).filter(Boolean);
-  const stock = [...text.matchAll(/\bSC\s?-?(\d{1,6})\b/gi)].map(m => 'SC' + m[1].padStart(5, '0'));
+  const stockSc = [...text.matchAll(/\bSC\s?-?(\d{1,6})\b/gi)].map(m => 'SC' + m[1].padStart(5, '0'));
+  const stockSky = [...text.matchAll(/\bSKY-[A-Z0-9-]{5,40}\b/gi)].map(m => m[0].toUpperCase());
+  const stock = [...new Set([...stockSc, ...stockSky])];
   const terms = words.filter(w => w.length >= 2 && !STOP.has(w) && !/^\d{1,3}$/.test(w)).slice(0, 8);
   const years = words.filter(w => /^(19[89]\d|20[0-3]\d)$/.test(w)).map(Number);
   const category = /\b(motorcycles?|motorbikes?|bikes?|moto)\b/i.test(text) ? 'motorcycle'
