@@ -277,7 +277,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   // Inventory questions ("Do you have cars?", "Gaari ma haysa?", "Any Toyota?", "SUV?", "cars under
   // $7000") are answered from the AI Catalog - never with the hold line. The count and the cars come
   // from the catalog rows, so nothing can be invented.
-  if (i.words && !photoPlan && !isFxQuestion(i.words)) {
+  if (i.words && !photoPlan && !isFxQuestion(i.words) && !isNegotiationQuestion(i.words)) {
     try {
       const cars: any[] = await loadAiCars(300);
       const knownBrands = [...new Set(cars.map((c: any) => String(c.brand || '')).filter(Boolean))];
