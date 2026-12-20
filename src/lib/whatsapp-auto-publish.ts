@@ -26,13 +26,20 @@ export async function autoPublishWhatsAppImport(id: number) {
     brand: p.brand, model: p.model, model_year: p.model_year, mileage_km: p.mileage_km, mileage_unit: 'km',
     category: p.category, availability: p.availability, text: raw.text || '', photo_count: Number(media?.verified || 0),
   }, 0.65);
-  if (!decision.eligible) return { ok: false, skipped: decision.reasons.join('; ') || 'Review required', reasons: decision.reasons };
+  let effective: any = decision;
+  const missingFields: string[] = Array.isArray(p.missing_fields) ? p.missing_fields.map(String) : [];
+  const genIdent = /\b(?:\d+\s*(?:st|nd|rd|th)\s+)?generation\b/i.test(String(p.trim_name || '') + ' ' + String(p.description || ''));
+  if (!effective.eligible && missingFields.length === 1 && missingFields[0] === 'year' && genIdent) {
+    const remaining = decision.reasons.filter((r) => !/year is missing/i.test(r) && !/extraction quality is not sufficient/i.test(r));
+    if (remaining.length === 0) effective = { ...decision, eligible: true, reasons: [] };
+  }
+  if (!effective.eligible) return { ok: false, skipped: decision.reasons.join('; ') || 'Review required', reasons: decision.reasons };
   const settings = await getAutomationSettings().catch(() => null);
   const result: any = await reviewGroupImport(Number(id), 'approve', {
     category: p.category, brand: p.brand, model: p.model, trim_name: p.trim_name, model_year: p.model_year,
-    mileage_km: decision.mileage_km ?? p.mileage_km, mileage_unit: 'km', engine: p.engine, fuel_type: p.fuel_type,
+    mileage_km: effective.mileage_km ?? p.mileage_km, mileage_unit: 'km', engine: p.engine, fuel_type: p.fuel_type,
     transmission: p.transmission, steering: p.steering, color: p.color, condition: p.condition,
-    price_usd: decision.price_usd, description: publicDescription(p.description || raw.text || ''), ai_enabled: true,
+    price_usd: effective.price_usd, description: publicDescription(p.description || raw.text || ''), ai_enabled: true,
     reviewer: isSupplier ? 'whatsapp-supplier-auto' : 'whatsapp-group-auto',
   }, { publishFacebook: settings?.facebook_auto !== false, sellNow: true, automatic: true });
   return { ok: true, status: 'auto_published', import_id: Number(id), source_kind: isSupplier ? 'supplier' : 'group', vehicleId: result.vehicleId, automation: result.automation || null, result };

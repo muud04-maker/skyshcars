@@ -25,3 +25,12 @@ test('every future organic Facebook caption includes at least 5 Africa-market ha
   const m=s.match(/const tags = \[[\s\S]*?\];/); assert.ok(m);
   const count=[...m[0].matchAll(/#[A-Za-z]+/g)].length; assert.ok(count>=5);
 });
+
+
+test('website has favicon icon and generation-listed WhatsApp listing can auto-publish without invented year',()=>{
+  assert.ok(fs.existsSync(path.join(root,'src/app/icon.png')));
+  assert.ok(fs.existsSync(path.join(root,'src/app/apple-icon.png')));
+  assert.ok(fs.statSync(path.join(root,'src/app/icon.png')).size > 500);
+  const s=read('src/lib/whatsapp-auto-publish.ts');
+  assert.match(s,/missing_fields/); assert.match(s,/generation/); assert.match(s,/effective\.eligible/);
+});
