@@ -34,14 +34,14 @@ export type WelcomeConfig = { enabled: boolean; site: string; groupLink: string;
 export const DEFAULT_GROUP_LINK = 'https://chat.whatsapp.com/EyGQRCZmdyhKUnXD2H1bIq?s=cl&p=a&mlu=4&ilr=4';
 export const DEFAULT_GROUP_NAME = 'Sky second hand cars';
 
-/** Two short lines: website, then the group invitation, in the customer's language. */
+/** Two short lines: WhatsApp group invitation, then the website, in the customer's language. */
 export function welcomeBlock(lang: Lang, cfg: WelcomeConfig) {
   const site = cfg.site.replace(/\/$/, '');
   const lines: Record<Lang, [string, string]> = {
-    en: [`See all our cars: ${site}`, `Join our WhatsApp group "${cfg.groupName}" for new arrivals: ${cfg.groupLink}`],
-    ar: [`شاهد جميع سياراتنا: ${site}`, `انضم إلى مجموعتنا على واتساب "${cfg.groupName}" لأحدث السيارات: ${cfg.groupLink}`],
-    so: [`Arag dhammaan baabuurtayada: ${site}`, `Ku biir kooxdayada WhatsApp "${cfg.groupName}" si aad u aragto baabuurta cusub: ${cfg.groupLink}`],
-    zh: [`\u67e5\u770b\u6211\u4eec\u6240\u6709\u7684\u8f66: ${site}`, `\u52a0\u5165\u6211\u4eec\u7684 WhatsApp \u7fa4 "${cfg.groupName}"\uff0c\u53ca\u65f6\u770b\u5230\u65b0\u8f66: ${cfg.groupLink}`],
+    en: [`Join our WhatsApp group "${cfg.groupName}" for new arrivals: ${cfg.groupLink}`, `See all our cars: ${site}`],
+    ar: [`انضم إلى مجموعتنا على واتساب "${cfg.groupName}" لأحدث السيارات: ${cfg.groupLink}`, `شاهد جميع سياراتنا: ${site}`],
+    so: [`Ku biir kooxdayada WhatsApp "${cfg.groupName}" si aad u aragto baabuurta cusub: ${cfg.groupLink}`, `Arag dhammaan baabuurtayada: ${site}`],
+    zh: [`加入我们的 WhatsApp 群 "${cfg.groupName}"，及时看到新车: ${cfg.groupLink}`, `查看我们所有的车: ${site}`],
   };
   return lines[lang].join('\n');
 }

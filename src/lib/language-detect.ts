@@ -116,7 +116,7 @@ export async function welcomeLinesFor(lang: string): Promise<{ site: string; gro
   if (isHardcodedLang(code)) {
     const { welcomeBlock } = await import('./ai-rules/welcome');
     const lines = welcomeBlock(code as any, { enabled: true, site, groupLink, groupName }).split('\n');
-    return { site: lines[0] || en.site, group: lines[1] || en.group };
+    return { site: lines[1] || en.site, group: lines[0] || en.group };
   }
   const cached = await cachedLabel(code);
   if (cached?.site_line && cached?.group_line) return { site: String(cached.site_line), group: String(cached.group_line) };

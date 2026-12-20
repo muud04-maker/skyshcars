@@ -60,7 +60,7 @@ const deps: EngineDeps = {
   lastStaffBody: async (id) => (await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND sender='human' AND direction='outbound' ORDER BY id DESC LIMIT 1`, [id]))?.body || null,
   // Languages we do not hardcode are generated once through DeepSeek and cached (see language-detect.ts).
   holdText: (lang) => holdTextFor(lang),
-  welcomeBlockText: async (lang) => { const { site, group } = await welcomeLinesFor(lang); return `${site}\n${group}`; },
+  welcomeBlockText: async (lang) => { const { site, group } = await welcomeLinesFor(lang); return `${group}\n${site}`; },
   turnState: async (id) => {
     const r = await one<any>(`SELECT
       (SELECT COALESCE(MAX(m.id),0) FROM messages m WHERE m.conversation_id=? AND m.sender='customer' AND m.direction='inbound') last_in,
