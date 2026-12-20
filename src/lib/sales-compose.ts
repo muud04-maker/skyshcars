@@ -1,4 +1,5 @@
 import {isFxQuestion} from './fx-rates';
+import {isNegotiationQuestion} from './negotiation-policy';
 /*
   Builds the reply text for a customer burst (no sending). Used by the sales engine and the admin
   "Test the AI" box. Parts 3-5 extend this: referral, strict matching, context, slots.
@@ -187,7 +188,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   */
   if (photoPlan?.wanted) {
     await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 3, reason: `customer asked for ${photoPlan.wanted} photos - none listed in the AI catalogue` }).catch(() => {});
-    if (isHardcodedLang(lang)) {
+    if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) {
       const ans = inventoryAnswer({ kind: 'category', bodyType: photoPlan.wanted }, [], lang, { totalAi: 1 });
       return { text: ans.text, lang, model: AI_MODEL, vehicleId: null, photoPlan: null, allowedNames: [], needsStaff: null };
     }
@@ -216,7 +217,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         if (namedVehicle && String(namedVehicle.status) === 'sold') {
           const cats: any[] = await loadAiCars(200).catch(() => []);
           const soldAlts = alternatives(cats, { id: namedVehicle.id, category: namedVehicle.category, brand: namedVehicle.brand, price_usd: namedVehicle.price_usd }, { limit: 3, excludeStocks: await rejectedStocksFor(i.conversationId) });
-          if (isHardcodedLang(lang)) return { text: soldVehicleReply(namedVehicle as any, soldAlts as any, lang), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: soldAlts.map((c: any) => carTitle(c)), needsStaff: null };
+          if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) return { text: soldVehicleReply(namedVehicle as any, soldAlts as any, lang), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: soldAlts.map((c: any) => carTitle(c)), needsStaff: null };
           vehicleFactNote = ` The vehicle the customer referenced (${carTitle(namedVehicle as any)}, stock ${namedVehicle.stock_no}) is SOLD. Say clearly that it is already sold, never quote its old price as a current offer, and offer only these verified available alternatives: ${soldAlts.map((c: any) => carTitle(c)).join('; ') || 'none'}. Answer in ${languageName(lang)} in 1-2 short sentences.`;
         }
         const st: any = stateForContext;
@@ -246,7 +247,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
             const note = currentStatus === 'sold'
               ? `${carTitle(current)} is SOLD. Do not quote its old price as a current offer. Offer only these verified available alternatives: ${alts.map((c: any) => carTitle(c)).join('; ') || 'none'}.`
               : `${carTitle(current)} is ${currentStatus === 'reserved' ? 'currently reserved' : 'not confirmed as available'}. Do not quote it as available or offer its photo as an available unit. Offer only these verified alternatives: ${alts.map((c: any) => carTitle(c)).join('; ') || 'none'}.`;
-            if (isHardcodedLang(lang) && currentStatus === 'sold') {
+            if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words) && currentStatus === 'sold') {
               return { text: soldVehicleReply(current, alts, lang), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: alts.map((c: any) => carTitle(c)), needsStaff: null };
             }
             vehicleFactNote = ` ${note} Answer in ${languageName(lang)} in 1-2 short sentences.`;
@@ -256,7 +257,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
             ? (alternativeLines(alts, lang) || vehicleDetails(current, lang, { maxLines: 4 }))
             : vehicleDetails(current, lang, { maxLines: vIntent === 'price' ? 4 : 9 });
           const allowed = [carTitle(current), ...alts.map((c: any) => carTitle(c))];
-          if (isHardcodedLang(lang)) {
+          if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) {
             return { text: lines, lang, model: AI_MODEL, vehicleId: Number(current.id) || null, photoPlan, allowedNames: allowed, needsStaff: null };
           }
           // Other languages: hand the model exactly these facts (it must not invent or translate identifiers).
@@ -267,7 +268,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           }
         } else if (!current && !referralContext.referral) {
           // Nothing to resolve from: ONE concise clarification, not a vague hold.
-          if (isHardcodedLang(lang)) return { text: clarifyVehicle(lang), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: [], needsStaff: null };
+          if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) return { text: clarifyVehicle(lang), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: [], needsStaff: null };
           vehicleFactNote = ` The customer asked about a vehicle but we cannot tell which one. Ask ONE short question in ${languageName(lang)}: name the model or send the stock number.`;
         }
       }
@@ -330,7 +331,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 4, reason: `customer asked for a ${inv.bodyType} - none in the current AI catalogue` }).catch(() => {});
         }
         const names = (matched.length ? matched : cars).slice(0, 8).map((v: any) => carTitle(v));
-        if (isHardcodedLang(lang)) {
+        if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) {
           if (modelPhotos) {
             const lines = matched.slice(0, 3).map((v: any) => `- ${carTitle(v)}${money(v.price_usd) ? ` - ${money(v.price_usd)}` : ''}${v.stock_no ? ` (${v.stock_no})` : ''}`);
             const sending = MODEL_PHOTOS[lang as keyof typeof MODEL_PHOTOS] || MODEL_PHOTOS.en;

@@ -8,3 +8,7 @@ export const NEGOTIATION_POLICY_TEXT = [
   '- Only use this when the vehicle and its USD price are verified in the conversation/database. For anything beyond this authority (more than $100, other fees, multiple units, other payment terms), the team must confirm.'
 ].join('\n');
 export function negotiationPolicyNote() { return NEGOTIATION_POLICY_TEXT; }
+
+export function isNegotiationQuestion(text: string): boolean {
+  return /\b(discount|discounts|last\s*price|final\s*price|best\s*price|best\s*offer|lowest\s*price|lowest\s*offer|negotiat\w*|reduce\s+(?:the\s+)?price|price\s+reduction|too\s+expensive|cheaper|punguzo|descuento|remise|r[ée]duction)\b/i.test(String(text || ''));
+}
