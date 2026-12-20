@@ -685,7 +685,7 @@ export async function reviewGroupImport(
   const p=parse(item.proposed_vehicle);
   const merged:any=pendingVehicleFields({...p,...edits});
   if(!merged.brand||!merged.model)throw new Error(`Enter the ${merged.category==='motorcycle'?'motorcycle':'vehicle'} make and model before approving.`);
-  if(!merged.model_year)throw new Error('Enter the vehicle year before approving.');
+  if(!merged.model_year && !(options.automatic===true && /\bgeneration\b/i.test(String(merged.trim_name||'')+' '+String(merged.description||'')))) throw new Error('Enter the vehicle year before approving.');
   const price=edits.price_usd===''||edits.price_usd==null?null:int(edits.price_usd);
   const description=publicDescription(edits.description||p.description);
   const sellNow=options.sellNow!==false;
