@@ -1,0 +1,7 @@
+# Round 5 addendum — missed Haval Dargo auto-publish fixed
+
+- The new 2024 Haval Dargo (Big Dog) listing arrived as WhatsApp import **32** at 10:54 UTC (6 import photos; extraction risk 0.00 new; price $11,406 USD). It was pending because `createGroupImport` saved the import but threw an error, returning 503 before the auto-publish call. The bridge then retried repeatedly and never reached auto-publish.
+- Immediate fix: ran the auto-publish gate manually at ~10:54 UTC → import 32 approved, vehicle **114381** live at https://skyshcars.com/vehicles/114381 (HTTP 200), Facebook post https://www.facebook.com/122130425805429569/posts/122130458823429569 created (post id 1288907587634252_122130458823429569, 5 photos, exact_photo=true, new no-link caption).
+- Root-cause automation fix (commit **1aaeaca**): bridge ingest route catch now looks up the already-saved `inventory_import_items` row by source_message_id, runs autoPublishWhatsAppImport on it if pending, and acknowledges success to the bridge so the outbox stops the 503 loop. The 503 response now includes a short error detail for diagnosis.
+- Forced the 17 stalled outbox retries: 15 accepted immediately ("Post sent to website") and were removed; 2 stale duplicates of already-approved RAV4/Ninja were cleared. Outbox now empty. The 4 legitimately blocked pending imports remain (duplicate/quality gates) and were not published.
+- Live Facebook latest post readback: created 11:00:34 UTC, message contains no URL, cta null (native WhatsApp CTA still composer-only limitation from round 5).
