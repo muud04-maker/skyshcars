@@ -53,6 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: '/admin/staff-tasks', label: 'Staff Tasks', icon: ListChecks },
       { href: '/admin/all-history', label: 'All History', icon: History },
       { href: '/admin/customer-history', label: 'Customer History', icon: ContactRound },
+      { href: '/admin/whatsapp-groups', label: 'WhatsApp Groups', icon: MessagesSquare },
       { href: '/admin/whatsapp-health', label: 'WhatsApp Diagnostics', icon: Activity },
     ],
   },
