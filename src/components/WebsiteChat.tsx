@@ -89,7 +89,7 @@ export default function WebsiteChat() {
   return <div className={`websiteChat ${open ? 'open' : ''}`}>
     {open && <section className="websiteChatPanel" aria-label="Message Sky Cars">
       <header className="websiteChatHead">
-        <div><span className="websiteChatAvatar"><MessageCircle size={19}/></span><div><b>Message Sky Cars</b><small>Sales AI · replies saved in your customer history</small></div></div>
+        <div><span className="websiteChatAvatar"><MessageCircle size={19}/></span><div><b>Message Sky Cars</b><small>We usually reply in a few minutes</small></div></div>
         <button type="button" onClick={() => setOpen(false)} aria-label="Close chat"><X size={19}/></button>
       </header>
       <div className="websiteChatIntro">
@@ -97,16 +97,16 @@ export default function WebsiteChat() {
         <small>{country && country !== 'Unknown' ? `Your location is recorded as ${country}. ` : ''}Add your phone for contact and country recognition. Identity is verified separately before any other channel history is linked.</small>
       </div>
       <div className="websiteChatMessages" ref={scrollRef}>
-        {!messages.length && <div className="websiteChatEmpty"><Bot size={25}/><b>Tell us what vehicle you need</b><p>Brand, model, budget or destination. You can also paste a stock number.</p></div>}
+        {!messages.length && <div className="websiteChatEmpty"><MessageCircle size={25}/><b>Tell us what vehicle you need</b><p>Brand, model, budget or destination. You can also paste a stock number.</p></div>}
         {messages.map(message => {
           const mine = message.sender === 'customer' || message.direction === 'inbound';
           return <article key={message.id} className={mine ? 'mine' : 'theirs'}>
-            <small>{mine ? <UserRound size={11}/> : <Bot size={11}/>} {mine ? 'You' : message.sender === 'human' ? 'Sky Cars team' : 'Sales AI'} · {stamp(message.created_at)}</small>
+            <small>{mine ? <UserRound size={11}/> : null} {mine ? 'You' : 'Sky Cars team'} · {stamp(message.created_at)}</small>
             {message.message_type === 'image' && message.media_url && <img src={message.media_url} alt="Vehicle photo sent in chat" loading="lazy"/>}
             <p>{message.body || (message.message_type === 'image' ? '[Photo]' : '[' + message.message_type + ']')}</p>
           </article>;
         })}
-        {busy && <article className="theirs"><small><Bot size={11}/> Sales AI</small><p>Thinking about your message…</p></article>}
+        {busy && <article className="theirs"><small>Sky Cars team</small><p>Typing…</p></article>}
       </div>
       {error && <p className="websiteChatError" role="alert">{error}</p>}
       <form className="websiteChatCompose" onSubmit={send}>

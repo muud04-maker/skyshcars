@@ -1,6 +1,7 @@
 import { getVehicles } from '../lib/vehicles';
 import { WA_NUMBER, waLink, vehicleTitle } from '../lib/site';
 import { homepageDailyHighlightIds } from '../lib/homepage-highlights';
+import { pickDailyBudget } from '../lib/home-budget-picks';
 import SkyCarsHomepage, {
   type SkyCarsHomepageProps,
   type SkyVehicle,
@@ -88,13 +89,12 @@ export default async function Home() {
   const allMotos = photoUnits(motorcycleRows, 'Motorcycles');
   const allMachinery = photoUnits(machineryRows, 'Machinery');
   const electric = allCars.filter((x) => /electric|hybrid|ev\b|phev/i.test(String(x.raw.fuel_type || '')));
-  const budget = [...allCars, ...allMotos].filter((x) => Number(x.raw.price_usd) > 0 && Number(x.raw.price_usd) <= 5000)
-    .sort((a, b) => Number(a.raw.price_usd) - Number(b.raw.price_usd));
+  const budget = await pickDailyBudget([...allCars, ...allMotos]).catch(() => []); // Work Agent daily bucket: exactly 2 cars + 2 motorcycles
   const collections: NonNullable<SkyCarsHomepageProps['collections']> = [
     { title: 'Motorcycles', href: '/motorcycles', link: 'See all motorcycles', items: uniqueTitles(allMotos.map((x) => x.card)).slice(0, 4) },
     { title: 'Cars & SUVs', href: '/cars', link: 'See all cars', items: uniqueTitles(allCars.map((x) => x.card)).slice(0, 4) },
     { title: 'Electric & hybrid', href: '/vehicles?fuel=electric', link: 'Shop electric', items: uniqueTitles(electric.map((x) => x.card)).slice(0, 4) },
-    { title: 'Under $5,000', href: '/vehicles?maxPrice=5000', link: 'See budget picks', items: uniqueTitles(budget.map((x) => x.card)).slice(0, 4) },
+    { title: 'Under $5,000', href: '/vehicles?maxPrice=5000', link: 'See budget picks', items: budget.map((x: any) => x.card).slice(0, 4) },
     { title: 'Heavy Machinery', href: '/vehicles?category=machinery', link: 'See machinery', items: uniqueTitles(allMachinery.map((x) => x.card)).slice(0, 4) },
   ].filter((c) => c.items.length >= (c.title === 'Heavy Machinery' ? 1 : 2));
 

@@ -8,7 +8,7 @@ const POINTS: [string, string][] = [
   ['Real stock only', 'Every listing is a real unit with its own photos - no generic model photos sold as exact stock.'],
   ['Verified before you pay', 'Availability, price and shipping are confirmed by our team before any payment.'],
   ['Shipping to Africa', 'We support RORO and container shipping to African ports with export documents.'],
-  ['Talk to a human', 'Message us on WhatsApp any time - a real salesperson answers, with AI help for quick questions.'],
+  ['Talk to a human', 'Message us on WhatsApp any time - a real salesperson answers.'],
 ];
 
 export default function WhySkyCars() {
