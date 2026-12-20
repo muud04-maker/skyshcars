@@ -1,10 +1,10 @@
 import {adminDenied} from '../../../../lib/admin-guard';
-import {deleteGroupSource,groupReaderDashboard,requestManualSync,saveGroupSource,listSupplierSources,saveSupplierSource,deleteSupplierSource} from '../../../../lib/group-reader';
+import {deleteGroupSource,groupReaderDashboard,requestManualSync,saveGroupSource,listSupplierSources,saveSupplierSource,deleteSupplierSource,listWhatsAppGroupMembers,listWhatsAppGroupMembershipEvents} from '../../../../lib/group-reader';
 import {needsSetupJson} from '../../../../lib/setup';
 export const dynamic='force-dynamic';
 export async function GET(){
   const d=await adminDenied();if(d)return d;
-  try{return Response.json({...await groupReaderDashboard(),supplier_sources:await listSupplierSources()})}catch{return needsSetupJson()}
+  try{return Response.json({...await groupReaderDashboard(),supplier_sources:await listSupplierSources(),members:await listWhatsAppGroupMembers(),membership_events:await listWhatsAppGroupMembershipEvents(100)})}catch{return needsSetupJson()}
 }
 export async function POST(req:Request){
   const d=await adminDenied();if(d)return d;

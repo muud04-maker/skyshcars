@@ -82,7 +82,7 @@ export default function AiAutomationClient() {
           <label><input type="checkbox" checked={!!tg.auto_publish} onChange={e => setTg({ ...tg, auto_publish: e.target.checked })} /> auto website publish</label>
           <label><input type="checkbox" checked={!!tg.auto_approve_new} onChange={e => setTg({ ...tg, auto_approve_new: e.target.checked })} /> auto-approve complete new listings</label>
           <label><input type="checkbox" checked={!!tg.auto_facebook} onChange={e => setTg({ ...tg, auto_facebook: e.target.checked })} /> auto Facebook publish</label></div>
-        <p>Approved pricing rule: supplier USD price + fixed markup. Current markup: not configured · confidence threshold {tg.min_extraction_confidence ?? '—'}. <button className="agentButton secondary" disabled={!!busy} onClick={saveTelegram}>Save Telegram settings</button></p>
+        <p>Pricing rule: advertised price = verified supplier USD price (no automatic markup). Confidence threshold {tg.min_extraction_confidence ?? '—'}. <button className="agentButton secondary" disabled={!!busy} onClick={saveTelegram}>Save Telegram settings</button></p>
       </div>
 
       <div className="card">

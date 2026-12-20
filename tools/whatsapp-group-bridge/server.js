@@ -441,6 +441,27 @@ async function discoverGroups() {
   }
 }
 
+async function reportGroupMembers() {
+  try {
+    const chats = await client.getChats();
+    const allGroups = chats.filter((c) => c.isGroup).map((c) => ({ id: String(c.id?._serialized || ''), name: String(c.name || '') })).filter((g) => g.id);
+    log('Visible groups:', allGroups.length, '- authorized:', allowed.length);
+    for (const g of allGroups.filter((g) => allowed.some((a) => a.id === g.id))) {
+      try {
+        const chat = await client.getChatById(g.id);
+        const raw = chat.participants || chat.groupMetadata?.participants || [];
+        const participants = raw.map((p) => {
+          const pid = String(p.id?._serialized || p.id || '');
+          return { id: pid, phone: pid.split('@')[0].replace(/\D/g, '') || null, display_name: p.name || p.pushname || p.contact?.name || null, role: p.isSuperAdmin ? 'superadmin' : p.isAdmin ? 'admin' : 'member' };
+        }).filter((p) => p.id);
+        const response = await api('/api/bridge/whatsapp-group/members', { method: 'POST', body: JSON.stringify({ bridgeId, groupId: g.id, groupName: chat.name || g.name, participants }) });
+        const out = await response.json().catch(() => ({}));
+        log(`Group members: ${chat.name || g.name} - ${participants.length} participant(s), ${out.customer_matches ?? 0} customer match(es)`);
+      } catch (error) { warn('Could not report members for ' + g.name + ':', error.message); }
+    }
+  } catch (error) { warn('Group member report unavailable:', error.message); }
+}
+
 async function integrationDiagnostics() {
   try {
     const response = await api('/api/bridge/whatsapp-group/diagnostics');
@@ -540,12 +561,14 @@ client.on('ready', async () => {
   } catch {}
   await refreshConfig();
   await discoverGroups();
+  await reportGroupMembers();
   await outbox.flush();
   await integrationDiagnostics();
   lastError = '';
   await heartbeat('online');
   await runSyncCycle('startup');
   setInterval(() => runSyncCycle('periodic').catch((error) => fail('Periodic synchronization failed:', error.message)), 10 * 60 * 1000);
+  setInterval(() => reportGroupMembers().catch((error) => warn('Periodic group-member sync failed:', error.message)), 15 * 60 * 1000);
   if (READER_WINDOW_MINUTES > 0) {
     log(`Bounded reader window enabled: shutting down ${READER_WINDOW_MINUTES} minute(s) after ready.`);
     setTimeout(() => gracefulShutdown('window_complete'), READER_WINDOW_MINUTES * 60 * 1000);

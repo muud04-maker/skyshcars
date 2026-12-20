@@ -154,11 +154,15 @@ test('automatic publication requires confident association, complete extraction,
   assert.equal(telegram.decideTelegramAutoPublish({ ...valid, duplicate_risk: 0.8 }).eligible, false);
 });
 
-test('source cost is never treated as selling price without configured markup', () => {
-  assert.equal(telegram.telegramSellingPrice(4500, null, null), null);
-  assert.equal(telegram.telegramSellingPrice(4500, 1000, null), 5500);
-  assert.equal(telegram.telegramSellingPrice(4500, null, 10), 4950);
-  assert.match(read('src/lib/group-import.ts'), /price_usd:null,price_currency:price\.currency/);
+test('no automatic markup: advertised price equals the verified USD source price', () => {
+  assert.equal(telegram.telegramSellingPrice(4500, null, null), 4500);
+  assert.equal(telegram.telegramSellingPrice(4500, 1000, null), 4500);
+  assert.equal(telegram.telegramSellingPrice(4500, null, 10), 4500);
+  assert.equal(telegram.telegramSellingPrice(0, 1000, null), null);
+  const auto = read('src/lib/telegram-automation.ts');
+  assert.doesNotMatch(auto, /telegramSellingPrice\([^)]*markup/);
+  assert.match(auto, /no automatic markup: advertised price = verified supplier price/);
+  assert.match(read('src/app/admin/ai-automation/AiAutomationClient.tsx'), /no automatic markup/i);
 });
 
 test('V38 source association replaces the broad three-minute merge path', () => {

@@ -328,3 +328,63 @@ export async function saveSupplierSource(p:any){
   return {ok:true,id:Number(r.insertId||0)};
 }
 export async function deleteSupplierSource(id:number){await ensureSupplierSourceSchema();await db().execute('DELETE FROM whatsapp_supplier_sources WHERE id=?',[Number(id)]);return {ok:true};}
+
+
+/** Verified WhatsApp group members (reported by the linked local bridge only). */
+export async function ensureWhatsAppGroupMembersSchema(){
+  await ensureGroupReaderSchema();
+  await db().execute(`CREATE TABLE IF NOT EXISTS whatsapp_group_members(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    group_id VARCHAR(191) NOT NULL,
+    group_name VARCHAR(191) NULL,
+    participant_id VARCHAR(191) NOT NULL,
+    phone VARCHAR(32) NULL,
+    display_name VARCHAR(191) NULL,
+    role VARCHAR(20) NULL,
+    is_admin TINYINT NOT NULL DEFAULT 0,
+    customer_id BIGINT UNSIGNED NULL,
+    active TINYINT NOT NULL DEFAULT 1,
+    first_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_group_participant(group_id,participant_id), INDEX(group_id,active), INDEX(customer_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+  await db().execute(`CREATE TABLE IF NOT EXISTS whatsapp_group_membership_events(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    group_id VARCHAR(191) NOT NULL, participant_id VARCHAR(191) NOT NULL,
+    display_name VARCHAR(191) NULL, change_type VARCHAR(20) NOT NULL,
+    details VARCHAR(500) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX(group_id,created_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+}
+export async function saveWhatsAppGroupMembers(payload:any){
+  await ensureWhatsAppGroupMembersSchema();
+  const groupId=String(payload.groupId||'').trim().slice(0,191);
+  if(!groupId) throw new Error('group_id required');
+  const groupName=String(payload.groupName||'').trim().slice(0,191)||null;
+  const participants=Array.isArray(payload.participants)?payload.participants:[];
+  const previous=await rows<any>('SELECT participant_id,display_name,role FROM whatsapp_group_members WHERE group_id=? AND active=1',[groupId]);
+  const prev=new Map(previous.map((r:any)=>[String(r.participant_id),r]));
+  const seen=new Set<string>();
+  let matched=0;
+  for(const part of participants){
+    const pid=String(part.id||part.participant_id||'').slice(0,191); if(!pid) continue; seen.add(pid);
+    const phoneRaw=String(part.phone||pid.split('@')[0]).replace(/\D/g,'').slice(0,15)||null;
+    let customerId:number|null=null;
+    if(phoneRaw){ const c:any=await one<any>("SELECT id FROM customers WHERE REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone,'+',''),' ',''),'-',''),'(',''),')','')=? OR phone=? LIMIT 1",[phoneRaw,'+'+phoneRaw]).catch(()=>null); customerId=c?.id||null; }
+    if(customerId) matched++;
+    const role=String(part.role||'member').slice(0,20);
+    await db().execute(`INSERT INTO whatsapp_group_members(group_id,group_name,participant_id,phone,display_name,role,is_admin,customer_id,active,first_seen_at,last_seen_at)
+      VALUES(?,?,?,?,?,?,?,?,1,NOW(),NOW()) ON DUPLICATE KEY UPDATE group_name=VALUES(group_name),phone=VALUES(phone),display_name=VALUES(display_name),
+      role=VALUES(role),is_admin=VALUES(is_admin),customer_id=VALUES(customer_id),active=1,last_seen_at=NOW()`,
+      [groupId,groupName,pid,phoneRaw,String(part.display_name||part.name||'').slice(0,191)||null,role,role.includes('admin')?1:0,customerId]);
+    const old:any=prev.get(pid);
+    if(!old) await db().execute('INSERT INTO whatsapp_group_membership_events(group_id,participant_id,display_name,change_type,details) VALUES(?,?,?,?,?)',[groupId,pid,String(part.display_name||'').slice(0,191)||null,'added','First verified participant snapshot']).catch(()=>null);
+    else if(String(old.role||'')!==role) await db().execute('INSERT INTO whatsapp_group_membership_events(group_id,participant_id,display_name,change_type,details) VALUES(?,?,?,?,?)',[groupId,pid,String(part.display_name||'').slice(0,191)||null,'role_changed',String(old.role||'')+' -> '+role]).catch(()=>null);
+  }
+  for(const [pid,old] of prev){ if(seen.has(pid)) continue; await db().execute('UPDATE whatsapp_group_members SET active=0,updated_at=NOW() WHERE group_id=? AND participant_id=?',[groupId,pid]).catch(()=>null); await db().execute('INSERT INTO whatsapp_group_membership_events(group_id,participant_id,display_name,change_type,details) VALUES(?,?,?,?,?)',[groupId,pid,(old as any).display_name||null,'removed','Not present in latest verified participant snapshot']).catch(()=>null); }
+  await db().execute('UPDATE whatsapp_group_sources SET last_seen_at=NOW() WHERE group_external_id=?',[groupId]).catch(()=>null);
+  return {ok:true,group_id:groupId,participants:seen.size,customer_matches:matched};
+}
+export async function listWhatsAppGroupMembers(){await ensureWhatsAppGroupMembersSchema();return rows<any>(`SELECT m.id,m.group_id,m.group_name,m.participant_id,m.phone,m.display_name,m.role,m.is_admin,m.customer_id,m.active,m.first_seen_at,m.last_seen_at,c.full_name customer_name,c.phone customer_phone FROM whatsapp_group_members m LEFT JOIN customers c ON c.id=m.customer_id WHERE m.active=1 ORDER BY m.group_id,m.is_admin DESC,m.display_name LIMIT 2000`);}
+export async function listWhatsAppGroupMembershipEvents(limit=100){await ensureWhatsAppGroupMembersSchema();return rows<any>(`SELECT * FROM whatsapp_group_membership_events ORDER BY id DESC LIMIT ${Math.max(1,Math.min(500,Number(limit)||100))}`);}

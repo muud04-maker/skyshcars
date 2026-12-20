@@ -124,11 +124,7 @@ export default function TelegramAutomationClient() {
         <label style={{ display: 'block', marginTop: 14 }}>Minimum extraction confidence
           <input type="number" min="0.5" max="1" step="0.05" value={settings.min_extraction_confidence ?? 0.65} onChange={(event) => setData({ ...data, settings: { ...settings, min_extraction_confidence: Number(event.target.value) } })} />
         </label>
-        <div className="formGrid" style={{ marginTop: 12 }}>
-          <label>Fixed selling markup (USD)<input type="number" min="0" step="1" value={settings.markup_usd ?? ''} placeholder="Not configured" onChange={(event) => setData({ ...data, settings: { ...settings, markup_usd: event.target.value === '' ? null : Number(event.target.value) } })} /></label>
-          <label>Selling markup (%)<input type="number" min="0" step="0.1" value={settings.markup_percent ?? ''} placeholder="Optional fallback" onChange={(event) => setData({ ...data, settings: { ...settings, markup_percent: event.target.value === '' ? null : Number(event.target.value) } })} /></label>
-        </div>
-        <p className="muted">Supplier cost is never treated as the final selling price without one of these explicit policies. If neither is configured, complete imports remain in review.</p>
+        <p className="muted">No automatic markup: the advertised price is the verified USD price stated by the supplier. If the currency or meaning is uncertain, the listing stays in review. Advertised prices can still be edited manually in vehicle administration.</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
           <button className="btn" disabled={busy === 'save'} onClick={save}>Save settings</button>
           <button className="miniBtn" disabled={busy === 'retry'} onClick={retry}>Retry failed jobs</button>

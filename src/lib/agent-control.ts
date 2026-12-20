@@ -535,7 +535,8 @@ export async function snapshot() {
     CASE WHEN NOT EXISTS(SELECT 1 FROM vehicle_media m WHERE m.vehicle_id=v.id AND m.media_type='image' AND m.review_status='approved') THEN 1 ELSE 0 END missing_approved_photo
     FROM vehicles v WHERE v.status='available' AND (v.price_usd IS NULL OR v.price_usd<=0 OR NOT EXISTS(SELECT 1 FROM vehicle_media m WHERE m.vehicle_id=v.id AND m.media_type='image' AND m.review_status='approved')) ORDER BY v.id DESC LIMIT 20`).catch(()=>null);
   const errorTypes = await rows<any>(`SELECT event_type,status,COUNT(*) n FROM ai_agent_events WHERE created_at>=NOW()-INTERVAL 7 DAY GROUP BY event_type,status ORDER BY n DESC LIMIT 20`).catch(()=>null);
-  return { collectedAt: new Date().toISOString(), metrics, stockIssues, errorTypes, source: 'Live MySQL; null means unavailable, not zero. 7d counts are the previous 7 days.' };
+  const advertisements = await import('./ad-campaigns').then(m=>m.recentActiveAdContext(20)).catch(()=>[]);
+  return { collectedAt: new Date().toISOString(), metrics, stockIssues, errorTypes, advertisements, source: 'Live MySQL; null means unavailable, not zero. 7d counts are the previous 7 days.' };
 }
 const ROLE_PROMPTS: Record<AgentRole,string> = {
   sales: 'You are the existing sales assistant in internal advisory mode. Recommend ways to improve sales responses and identify what Work Agent or Supervisor should investigate. Do not contact customers.',

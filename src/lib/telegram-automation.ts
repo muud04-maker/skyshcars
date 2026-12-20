@@ -383,15 +383,18 @@ async function maybeAutoPublishTelegram(itemId: number) {
   const media: any = await one<any>(`SELECT COUNT(*) n,
       SUM(blob_name IS NOT NULL AND url LIKE '/media/%') verified
     FROM inventory_import_media WHERE import_item_id=?`, [itemId]);
-  const sourcePriceUsd = Number(proposed.price_usd ?? (String(proposed.price_currency || '').toUpperCase() === 'USD' ? proposed.price_value : 0));
-  const sellingPriceUsd = telegramSellingPrice(sourcePriceUsd, settings.markup_usd, settings.markup_percent);
+  const sourceCurrency = String(proposed.price_currency || proposed.currency || '').trim().toUpperCase();
+  const sourcePriceValue = Number(proposed.price_value ?? proposed.price_usd ?? 0);
+  const sourcePriceUsd = sourceCurrency === 'USD' ? telegramSellingPrice(sourcePriceValue) : null;
+  const sellingPriceUsd = sourcePriceUsd; // no automatic markup: advertised price = verified supplier price
   if (sellingPriceUsd === null) {
     await telegramEvent('automatic_review_required', 'review', {
-      reasons: ['The Telegram source price is missing or no selling-price markup policy is configured'],
-      source_price_usd: sourcePriceUsd || null,
+      reasons: ['The supplier price must be an explicit, verified USD amount; currency is missing or uncertain'],
+      source_price_value: sourcePriceValue || null, source_price_currency: sourceCurrency || null,
     }, { importItemId: itemId, vehicleId: item.vehicle_id });
-    return { status: 'review', reasons: ['Configure a Telegram selling-price markup or approve a final selling price manually'] };
+    return { status: 'review', reasons: ['The supplier price must be an explicit, verified USD amount; currency is missing or uncertain'] };
   }
+  // (removed) automatic markup gate
   const decision = decideTelegramAutoPublish({
     association_status: item.association_status || raw.association?.status || null,
     match_status: item.match_status,
@@ -401,7 +404,7 @@ async function maybeAutoPublishTelegram(itemId: number) {
     extraction_quality: proposed.extraction_quality || proposed.specs?.extraction_quality || null,
     price_value: sellingPriceUsd,
     price_usd: sellingPriceUsd,
-    price_currency: 'USD',
+    price_currency: sourceCurrency,
     brand: proposed.brand,
     model: proposed.model,
     model_year: proposed.model_year,

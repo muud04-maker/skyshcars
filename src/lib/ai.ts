@@ -561,10 +561,12 @@ export async function salesReply(text: string, conversationId?: number, photoPla
   const appliedGuidanceIds = agentGuidance.map((item:any)=>Number(item.id)).filter((id:number)=>Number.isSafeInteger(id)&&id>0);
   const workCustomerPlan = conversationId ? await import('./agent-control').then(m=>m.customerWorkGuidance(Number(conversationId))).catch(()=>'') : '';
   const partnerNote = await import('./partners').then(m=>m.partnerContextForSales(`${text} ${pack.prefsLine} ${transcript.slice(-1200)}`)).catch(()=>'');
+  const activeAds = await import('./ad-campaigns').then(m=>m.recentActiveAdContext(8)).catch(()=>[]);
   const contextNote = [
     workCustomerPlan ? 'ADMINISTRATOR-REVIEWED CUSTOMER-SPECIFIC HANDLING PLAN (advisory, not a source of facts; apply only to this customer): '+workCustomerPlan : '',
     agentGuidance.length ? 'ACTIVE AGENT COMMANDS (ordered by authority: human administrator > Supervisor > Work > Sales; customer-specific commands apply only to this customer). Follow these operating instructions unless they would conflict with verified facts, consent, payment or safety rules: '+JSON.stringify(agentGuidance) : '',
     partnerNote,
+    activeAds.length ? 'ACTIVE MANUALLY-MANAGED ADVERTISEMENTS (context only; a confirmed advertisement referral and the customer’s explicit request take priority; never override verified price, availability or photos): '+JSON.stringify(activeAds) : '',
     String(opts.note || '').trim(),
     humanRepliesNote(pack.humanReplies).trim(),
     pack.prefsLine ? `Stored customer preferences (never ask for these again): ${pack.prefsLine}.` : '',

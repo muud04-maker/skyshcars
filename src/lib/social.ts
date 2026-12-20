@@ -4,6 +4,7 @@ import { sendWhatsApp, sendWhatsAppImage, whatsappConfigured } from './meta';
 import { outbound } from './conversations';
 import { exactPhotoSql, sellableVehicleSql } from './exact-photos';
 import { GRAPH as FB_GRAPH, fbPageId, facebookConfigured, graphError, resolvePageToken } from './facebook';
+import { WA_NUMBER } from './site';
 
 const SITE = (process.env.NEXT_PUBLIC_SITE_URL || 'https://skyshcars.com').replace(/\/$/, '');
 const GRAPH_VERSION = process.env.META_GRAPH_VERSION || process.env.WHATSAPP_GRAPH_VERSION || 'v26.0';
@@ -236,6 +237,59 @@ function imageFor(v: any, _settings?: SocialSettings) {
   if (v.cover_url) return { url: abs(v.cover_url)!, demo: false };
   return null;
 }
+async function exactSocialPhotos(v: any, max = 5) {
+  let list: any[] = [];
+  try { list = await rows<any>(`SELECT m.id,m.url FROM vehicle_media m WHERE m.vehicle_id=? AND ${exactPhotoSql('m')} ORDER BY m.is_cover DESC,m.sort_order,m.id LIMIT ${Math.max(1, Math.min(10, Number(max) || 5))}`, [Number(v.id)]); } catch {}
+  const out: any[] = []; const seen = new Set<string>();
+  for (const p of list) { const url = abs(p.url); if (!url || seen.has(url)) continue; seen.add(url); out.push({ id: Number(p.id) || null, url }); }
+  if (!out.length && v.cover_url) { const url = abs(v.cover_url); if (url) out.push({ id: null, url }); }
+  return out.slice(0, Math.max(1, Math.min(10, Number(max) || 5)));
+}
+
+function organicFacts(v: any) {
+  return {
+    stock_no: v.stock_no, category: v.category, brand: v.brand, model: v.model, trim_name: v.trim_name,
+    model_year: v.model_year, mileage_km: v.mileage_km, engine: v.engine, fuel_type: v.fuel_type,
+    transmission: v.transmission, steering: v.steering, color: v.color, location: v.location, price_usd: v.price_usd,
+  };
+}
+
+/** Organic Facebook caption: natural intro, structured verified specs, price, vehicle URL, WhatsApp link. */
+export async function organicFacebookCaption(v: any) {
+  const title = [v.model_year, v.brand, v.model, v.trim_name].filter(Boolean).join(' ') || 'Vehicle';
+  const price = Number(v.price_usd) > 0 ? `Price: $${Number(v.price_usd).toLocaleString('en-US')} USD` : 'Price: message us';
+  let intro = '';
+  if (process.env.DEEPSEEK_API_KEY) {
+    try {
+      const r = await axios.post('https://api.deepseek.com/chat/completions', {
+        model: MODEL, thinking: { type: 'disabled' }, temperature: 0.2, max_tokens: 180,
+        messages: [
+          { role: 'system', content: 'Write ONE short, natural, professional opening paragraph (max 2 sentences) for a Sky Cars Facebook vehicle post using ONLY the supplied facts. Do not invent features, condition, history, shipping price, discounts or availability claims. Do not include links, price, phone numbers, bullets or hashtags - they are appended automatically.' },
+          { role: 'user', content: JSON.stringify(organicFacts(v)) },
+        ],
+      }, { headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 20000 });
+      intro = String(r.data?.choices?.[0]?.message?.content || '').trim();
+    } catch (e) { console.error('SOCIAL_CAPTION_AI', e); }
+  }
+  if (!intro) intro = `Now available at Sky Cars: ${title}.`;
+  const specs = [
+    v.model_year ? `Year: ${v.model_year}` : '',
+    v.mileage_km ? `Mileage: ${Number(v.mileage_km).toLocaleString('en-US')} km` : '',
+    v.engine ? `Engine: ${v.engine}` : '',
+    v.fuel_type ? `Fuel: ${v.fuel_type}` : '',
+    v.transmission ? `Transmission: ${v.transmission}` : '',
+    v.steering ? `Steering: ${v.steering}` : '',
+    v.color ? `Colour: ${v.color}` : '',
+    v.category ? `Type: ${v.category}` : '',
+    v.location ? `Location: ${v.location}` : '',
+    v.stock_no ? `Stock number: ${v.stock_no}` : '',
+  ].filter(Boolean);
+  const vehicleLink = `${SITE}/vehicles/${v.id}`;
+  const waText = `Hello Sky Cars, I am interested in ${title}${v.stock_no ? ' (stock ' + v.stock_no + ')' : ''}: ${vehicleLink}`;
+  const whatsapp = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(waText)}`;
+  return [intro, `${title}${v.stock_no ? ' — Stock ' + v.stock_no : ''}`, specs.join('\n'), price, `View full details and photos: ${vehicleLink}`, `WhatsApp us: ${whatsapp}`, '#SkyCars'].join('\n\n');
+}
+
 
 async function loggedAlready(vehicleId: number, channel: string) {
   await ensureSocialSchema();
@@ -268,14 +322,15 @@ export async function publishVehicleToFacebook(vehicleId: number, mode: Facebook
     await log(vehicleId, 'facebook', 'skipped', 'Facebook Page not connected');
     return { ok: false, skipped: 'Facebook Page is not connected' };
   }
-  const image = imageFor(v);
+  const exactPhotos = await exactSocialPhotos(v, 5);
+  const image = exactPhotos[0] ? { url: exactPhotos[0].url } : null;
   if (!image) {
     await log(vehicleId, 'facebook', 'skipped', 'No approved original photo of this unit');
     return { ok: false, skipped: 'An approved original photo of this exact unit is required before Facebook publication.' };
   }
-  if (!image && !mode.manual) {
-    await log(vehicleId, 'facebook', 'skipped', 'No exact photo of this unit — automatic post skipped');
-    return { ok: false, skipped: 'No exact photo of this unit, so it was not posted automatically. Add a real photo or post it manually as a link post.' };
+  if (exactPhotos.length < 3) {
+    await log(vehicleId, 'facebook', 'skipped', `At least three genuine photos are required (found ${exactPhotos.length})`);
+    return { ok: false, skipped: 'At least three genuine photographs of this vehicle are required for the Facebook organic post format.' };
   }
   const claim: any = await claimPublish(vehicleId, 'facebook', !!mode.repost);
   if (!claim.claimed) {
@@ -287,21 +342,24 @@ export async function publishVehicleToFacebook(vehicleId: number, mode: Facebook
     const msg = claim.reason === 'in_progress' ? 'A post for this vehicle is already being published' : claim.reason === 'just_posted' ? 'This vehicle was posted less than 2 minutes ago' : 'Already posted';
     return { ok: claim.reason !== 'in_progress', skipped: msg, alreadyPosted: claim.reason !== 'in_progress', id: claim.externalId || null };
   }
-  await publicationAttempt(vehicleId,'facebook','processing',{price_usd:Number(v.price_usd),image_url:image.url,manual:!!mode.manual,repost:!!mode.repost});
+  await publicationAttempt(vehicleId,'facebook','processing',{price_usd:Number(v.price_usd),image_url:image.url,photo_count:exactPhotos.length,photo_urls:exactPhotos.map((p:any)=>p.url),manual:!!mode.manual,repost:!!mode.repost});
   try {
     const token = await resolvePageToken();
-    const caption = await aiCaption(v);
-    let r: any;
-    if (image) {
-      r = await axios.post(`${FB_GRAPH}/${fbPageId()}/photos`, { url: image.url, caption, published: true, access_token: token }, { timeout: 25000 });
-    } else {
-      r = await axios.post(`${FB_GRAPH}/${fbPageId()}/feed`, { message: `${caption}\n\n${NO_EXACT_PHOTO_LINE}`, link: `${SITE}/vehicles/${v.id}`, access_token: token }, { timeout: 25000 });
+    const caption = await organicFacebookCaption(v);
+    const uploadedMedia: any[] = [];
+    for (const photo of exactPhotos) {
+      const up: any = await axios.post(`${FB_GRAPH}/${fbPageId()}/photos`, { url: photo.url, published: false, access_token: token }, { timeout: 30000 });
+      const mediaId = up.data?.id;
+      if (!mediaId) throw new Error('Facebook photo upload returned no id');
+      uploadedMedia.push({ media_fbid: String(mediaId) });
     }
+    const r: any = await axios.post(`${FB_GRAPH}/${fbPageId()}/feed`, { message: caption, attached_media: uploadedMedia, access_token: token }, { timeout: 30000 });
+    if (!(r.data?.id || r.data?.post_id)) throw new Error('Facebook multi-photo post returned no id');
     const id = r.data?.post_id || r.data?.id || null;
     await releasePublish(vehicleId, 'facebook', 'sent', id);
     await publicationAttempt(vehicleId,'facebook','sent',{price_usd:Number(v.price_usd),image_url:image.url,manual:!!mode.manual,repost:!!mode.repost},id);
-    await log(vehicleId, 'facebook', 'sent', { image: image?.url || null, exact_photo: !!image, manual: !!mode.manual, repost: !!mode.repost }, id);
-    return { ok: true, id, exactPhoto: !!image };
+    await log(vehicleId, 'facebook', 'sent', { photos: exactPhotos.map((p:any)=>p.url), photo_count: exactPhotos.length, exact_photo: true, manual: !!mode.manual, repost: !!mode.repost }, id);
+    return { ok: true, id, exactPhoto: true, photoCount: exactPhotos.length };
   } catch (e: any) {
     const err = graphError(e);
     const uncertain=!e?.response||['ECONNABORTED','ETIMEDOUT','ECONNRESET','EPIPE'].includes(String(e?.code||''))||Number(e?.response?.status)>=500;

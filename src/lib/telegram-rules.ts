@@ -48,14 +48,12 @@ export function telegramConfigSummary() {
 }
 
 /** Convert a verified supplier USD cost to a selling price only through an explicit owner policy. */
-export function telegramSellingPrice(sourcePriceUsd: unknown, markupUsd: unknown, markupPercent: unknown) {
+export function telegramSellingPrice(sourcePriceUsd: unknown, _markupUsd?: unknown, _markupPercent?: unknown) {
+  // 2026-12-20: automatic markup retired. The advertised price must be the explicitly stated,
+  // verified supplier price in USD. If currency/meaning is uncertain the listing stays in review.
   const source = Number(sourcePriceUsd);
   if (!Number.isFinite(source) || source <= 0) return null;
-  const fixed = markupUsd === null || markupUsd === undefined || markupUsd === '' ? null : Number(markupUsd);
-  if (fixed !== null && Number.isFinite(fixed) && fixed >= 0) return Math.round((source + fixed) * 100) / 100;
-  const percent = markupPercent === null || markupPercent === undefined || markupPercent === '' ? null : Number(markupPercent);
-  if (percent !== null && Number.isFinite(percent) && percent >= 0) return Math.round(source * (1 + percent / 100) * 100) / 100;
-  return null;
+  return Math.round(source * 100) / 100;
 }
 
 /** Constant-time comparison of the exact Telegram secret-token header. */

@@ -22,6 +22,7 @@ export function ensureAdCampaignSchema() {
     for (const [column, definition] of [
       ['ai_instructions', 'TEXT NULL'],
       ['priority', 'INT NOT NULL DEFAULT 0'],
+      ['target_country', 'VARCHAR(80) NULL'],
     ] as Array<[string, string]>) {
       try { await db().execute(`ALTER TABLE ai_ad_campaigns ADD COLUMN ${column} ${definition}`); }
       catch (error: any) { if (error?.code !== 'ER_DUP_FIELDNAME') throw error; }
@@ -57,17 +58,18 @@ export async function saveAdCampaign(input: any, actor = 'admin') {
     vehicleId, String(input.facebook_ref || '').trim().slice(0, 191) || null,
     String(input.notes || '').trim().slice(0, 4000) || null,
     String(input.ai_instructions || '').trim().slice(0, 4000) || null,
+    String(input.target_country || '').trim().slice(0, 80) || null,
     Math.max(-100, Math.min(100, Math.round(Number(input.priority) || 0))),
     sqlDate(input.starts_at), sqlDate(input.ends_at), status, input.featured ? 1 : 0, actor,
   ];
   const id = Number(input.id);
   if (id) {
-    await db().execute(`UPDATE ai_ad_campaigns SET vehicle_id=?,facebook_ref=?,notes=?,ai_instructions=?,priority=?,starts_at=?,ends_at=?,
+    await db().execute(`UPDATE ai_ad_campaigns SET vehicle_id=?,facebook_ref=?,notes=?,ai_instructions=?,priority=?,starts_at=?,ends_at=?,target_country=?,
       status=?,featured=?,created_by=? WHERE id=?`, [...values, id]);
     return { ok: true, id };
   }
   const [result]: any = await db().execute(`INSERT INTO ai_ad_campaigns(
-    vehicle_id,facebook_ref,notes,ai_instructions,priority,starts_at,ends_at,status,featured,created_by
+    vehicle_id,facebook_ref,notes,ai_instructions,priority,starts_at,ends_at,target_country,status,featured,created_by
   ) VALUES(?,?,?,?,?,?,?,?,?,?)`, values);
   return { ok: true, id: Number(result.insertId) };
 }
@@ -76,7 +78,7 @@ export async function activeAdVehicleForSource(sourceId: unknown) {
   const ref = String(sourceId || '').trim();
   if (!ref) return null;
   await ensureAdCampaignSchema();
-  return one<any>(`SELECT id,vehicle_id,priority,ai_instructions,notes,facebook_ref FROM ai_ad_campaigns
+  return one<any>(`SELECT id,vehicle_id,priority,ai_instructions,notes,facebook_ref,target_country,starts_at,ends_at FROM ai_ad_campaigns
     WHERE facebook_ref=? AND status='active'
       AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW())
     ORDER BY priority DESC,featured DESC,updated_at DESC LIMIT 1`, [ref]);
@@ -84,7 +86,7 @@ export async function activeAdVehicleForSource(sourceId: unknown) {
 
 export async function recentActiveAdContext(limit = 6) {
   await ensureAdCampaignSchema();
-  return rows<any>(`SELECT a.id,a.vehicle_id,a.facebook_ref,a.notes,a.ai_instructions,a.priority,a.starts_at,a.ends_at,v.stock_no,v.brand,v.model,v.model_year,v.price_usd
+  return rows<any>(`SELECT a.id,a.vehicle_id,a.facebook_ref,a.notes,a.ai_instructions,a.priority,a.starts_at,a.ends_at,a.target_country,v.stock_no,v.brand,v.model,v.model_year,v.price_usd
     FROM ai_ad_campaigns a JOIN vehicles v ON v.id=a.vehicle_id
     WHERE a.status='active' AND (a.starts_at IS NULL OR a.starts_at<=NOW()) AND (a.ends_at IS NULL OR a.ends_at>=NOW())
     ORDER BY a.priority DESC,a.featured DESC,a.updated_at DESC LIMIT ${Math.max(1, Math.min(20, Number(limit) || 6))}`);
