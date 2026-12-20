@@ -17,8 +17,11 @@ export default function SalesInboxClient() {
   const [drafting, setDrafting] = useState(false);
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState('');
+  const [newSort, setNewSort] = useState('newest');
+  const [followSort, setFollowSort] = useState('longest');
+  const [exclusions, setExclusions] = useState<Row[]>([]);
 
-  async function load() { try { const r = await fetch('/api/admin/conversations/inbox?limit=300', { cache: 'no-store' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not load conversations'); setRows(j.conversations || []); } catch (e: any) { setMsg(String(e?.message || e)); } }
+  async function load() { try { const [r, er] = await Promise.all([fetch('/api/admin/conversations/inbox?limit=300', { cache: 'no-store' }), fetch('/api/admin/sales-inbox/exclusions', { cache: 'no-store' })]); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not load conversations'); setRows(j.conversations || []); if (er.ok) { const ej = await er.json(); setExclusions(ej.exclusions || []); } } catch (e: any) { setMsg(String(e?.message || e)); } }
   useEffect(() => {
     void load();
     const u = new URLSearchParams(window.location.search);
@@ -32,12 +35,35 @@ export default function SalesInboxClient() {
     try { const r = await fetch('/api/admin/conversations/' + id, { cache: 'no-store' }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not load conversation'); setDetail(j); } catch (e: any) { setMsg(String(e?.message || e)); }
   }
 
-  const waiting = useMemo(() => rows.filter((c) => Number(c.needs_reply) === 1), [rows]);
-  const filtered = useMemo(() => {
-    const list = (tab === 'followup' ? waiting : rows.filter((c) => Number(c.needs_reply) === 1 || String(c.last_message_at || '') > new Date(Date.now() - 86400000).toISOString()));
-    const n = q.trim().toLowerCase();
-    return (n ? list.filter((c) => String(c.full_name || '').toLowerCase().includes(n) || String(c.phone || '').includes(n) || String(c.preview || '').toLowerCase().includes(n)) : list).slice().sort((a, b) => Number(b.priority_score || 0) - Number(a.priority_score || 0) || String(b.last_message_at).localeCompare(String(a.last_message_at)));
-  }, [rows, q, tab, waiting]);
+  const excludedIds = useMemo(() => new Set((exclusions || []).map((e: any) => Number(e.conversation_id))), [exclusions]);
+  const waitingAll = useMemo(() => rows.filter((c) => Number(c.needs_reply) === 1), [rows]);
+  const waiting = useMemo(() => waitingAll.filter((c) => !excludedIds.has(Number(c.id))), [waitingAll, excludedIds]);
+  const followup = useMemo(() => waiting.filter((c) => Number(c.waiting_minutes || 0) >= 10080), [waiting]);
+  const qs = q.trim().toLowerCase();
+  const searchMatch = (c: any) => !qs || String(c.full_name || '').toLowerCase().includes(qs) || String(c.phone || '').includes(qs) || String(c.preview || '').toLowerCase().includes(qs);
+  const newFiltered = useMemo(() => {
+    const base = rows.filter((c) => Number(c.needs_reply) === 1 || String(c.last_message_at || '') > new Date(Date.now() - 86400000).toISOString()).filter(searchMatch);
+    return base.slice().sort((a, b) => {
+      if (newSort === 'oldest') return String(a.last_message_at).localeCompare(String(b.last_message_at));
+      if (newSort === 'priority') return Number(b.priority_score || 0) - Number(a.priority_score || 0) || String(b.last_message_at).localeCompare(String(a.last_message_at));
+      return String(b.last_message_at).localeCompare(String(a.last_message_at));
+    });
+  }, [rows, q, newSort]);
+  const followFiltered = useMemo(() => {
+    return followup.filter(searchMatch).slice().sort((a, b) => {
+      if (followSort === 'priority') return Number(b.priority_score || 0) - Number(a.priority_score || 0) || Number(b.waiting_minutes || 0) - Number(a.waiting_minutes || 0);
+      if (followSort === 'newest') return String(b.last_message_at).localeCompare(String(a.last_message_at));
+      if (followSort === 'oldest') return String(a.last_message_at).localeCompare(String(b.last_message_at));
+      return Number(b.waiting_minutes || 0) - Number(a.waiting_minutes || 0);
+    });
+  }, [followup, q, followSort]);
+  async function excludeFromFollowup(c: any) {
+    if (!window.confirm('Remove ' + (c.full_name || c.phone || 'this customer') + ' from WhatsApp follow-ups?')) return;
+    try { const r = await fetch('/api/admin/sales-inbox/exclusions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'exclude', conversation_id: c.id, reason: 'Removed from the follow-up list by administrator' }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not remove from follow-up'); if (selId === c.id) { setSelId(null); setDetail(null); } await load(); setNotice('Removed from follow-up list.'); } catch (e: any) { setMsg(String(e?.message || e)); }
+  }
+  async function restoreExcluded(id: number) {
+    try { const r = await fetch('/api/admin/sales-inbox/exclusions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore', conversation_id: id }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not restore follow-up'); await load(); setNotice('Follow-up restored.'); } catch (e: any) { setMsg(String(e?.message || e)); }
+  }
   const sel = rows.find((c) => c.id === selId) || null;
   const msgs = detail?.messages || [];
   const slots = sel?.slots || {};
@@ -59,7 +85,7 @@ export default function SalesInboxClient() {
   return <>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
       <button className={'btn' + (tab === 'new' ? '' : ' secondary')} onClick={() => setTab('new')}>New messages ({waiting.length})</button>
-      <button className={'btn' + (tab === 'followup' ? '' : ' secondary')} onClick={() => setTab('followup')}>WhatsApp follow-up desk</button>
+      <button className={'btn' + (tab === 'followup' ? '' : ' secondary')} onClick={() => setTab('followup')}>WhatsApp follow-up desk ({followup.length})</button>
       <button className="miniBtn" onClick={() => void load()}>Refresh</button>
     </div>
     {msg && <p style={{ color: '#a00' }}>{msg}</p>}
@@ -76,9 +102,10 @@ export default function SalesInboxClient() {
         <h2>New sales messages</h2>
         <p className="muted">New and waiting customer messages from the same live WhatsApp data. Language, budget, destination and current vehicle are included so Sales AI and you use the full customer context.</p>
         <label>Search name, phone or message<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search new messages" /></label>
+        <label>Sort by <select value={newSort} onChange={(e) => setNewSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option><option value="priority">High purchase priority</option></select></label>
         <div className="agentTableWrap"><table className="agentTable"><thead><tr><th>Customer</th><th>Country / language</th><th>Mode</th><th>Waiting</th><th>Last message</th><th>Next step</th></tr></thead>
-        <tbody>{filtered.map((c) => <tr key={c.id}><td><b>{c.full_name || c.phone || ('Conversation #' + c.id)}</b><br /><small>{c.phone || '—'} · {c.priority_label || '—'}</small></td><td>{c.country || 'unknown'}<br /><small>{langName(c.slots?.detected_language)}</small></td><td>{String(c.mode || '').toUpperCase()}</td><td>{waitingLabel(c.waiting_minutes)}</td><td>{String(c.preview || '').replace(/\n/g, ' ').slice(0, 220)}</td><td style={{ whiteSpace: 'nowrap' }}><a className="miniBtn" href={'/admin/whatsapp?focus=' + c.id}>Open chat</a> <button className="miniBtn" onClick={() => { setTab('followup'); void pick(c.id); }}>Follow up</button></td></tr>)}
-        {!filtered.length && <tr><td colSpan={6}>No new sales messages match this view.</td></tr>}</tbody></table></div>
+        <tbody>{newFiltered.map((c) => <tr key={c.id}><td><b>{c.full_name || c.phone || ('Conversation #' + c.id)}</b><br /><small>{c.phone || '—'} · {c.priority_label || '—'}</small></td><td>{c.country || 'unknown'}<br /><small>{langName(c.slots?.detected_language)}</small></td><td>{String(c.mode || '').toUpperCase()}</td><td>{waitingLabel(c.waiting_minutes)}</td><td>{String(c.preview || '').replace(/\n/g, ' ').slice(0, 220)}</td><td style={{ whiteSpace: 'nowrap' }}><a className="miniBtn" href={'/admin/whatsapp?focus=' + c.id}>Open chat</a> <button className="miniBtn" onClick={() => { setTab('followup'); void pick(c.id); }}>Follow up</button></td></tr>)}
+        {!newFiltered.length && <tr><td colSpan={6}>No new sales messages match this view.</td></tr>}</tbody></table></div>
       </section>
     </>}
 
@@ -88,11 +115,13 @@ export default function SalesInboxClient() {
         <section className="card" style={{ maxHeight: '78vh', overflow: 'auto' }}>
           <h2>Waiting / follow-up candidates</h2>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customer" />
-          {filtered.map((c) => <div key={c.id} onClick={() => void pick(c.id)} style={{ cursor: 'pointer', padding: '8px 6px', borderLeft: c.id === selId ? '4px solid #e9a400' : '3px solid transparent', background: c.id === selId ? '#fff6de' : 'transparent' }}>
+          <label>Sort by <select value={followSort} onChange={(e) => setFollowSort(e.target.value)}><option value="longest">Longest waiting first</option><option value="newest">Most recent contact first</option><option value="oldest">Oldest contact first</option><option value="priority">High purchase priority (serious first)</option></select></label>
+          <p className="muted">{followup.length} customer(s) eligible after 7 full days of inactivity · {exclusions.length} removed from follow-up</p>
+          {followFiltered.map((c) => <div key={c.id} onClick={() => void pick(c.id)} style={{ cursor: 'pointer', padding: '8px 6px', borderLeft: c.id === selId ? '4px solid #e9a400' : '3px solid transparent', background: c.id === selId ? '#fff6de' : 'transparent' }}>
             <b>{c.full_name || c.phone}</b><br /><small>{c.country || 'unknown'} · {langName(c.slots?.detected_language)} · {String(c.mode).toUpperCase()} · {waitingLabel(c.waiting_minutes)}</small><br />
-            <small>{String(c.preview || '').replace(/\n/g, ' ').slice(0, 120)}</small>
+            <small>{String(c.preview || '').replace(/\n/g, ' ').slice(0, 120)}</small><br /><button className="miniBtn" onClick={(e) => { e.stopPropagation(); void excludeFromFollowup(c); }}>Remove from follow-up</button>
           </div>)}
-          {!filtered.length && <p>No waiting conversations.</p>}
+          {!followFiltered.length && <p>No follow-up candidates after 7 full days of inactivity (or all are hidden by search/removal).</p>}
         </section>
         <section className="card">
           {!sel && <p>Select a customer from the list to see their full information and send a follow-up.</p>}
@@ -112,6 +141,11 @@ export default function SalesInboxClient() {
           </>}
         </section>
       </div>
+      <section className="card" style={{ marginTop: 12 }}>
+        <h2>Excluded from follow-up ({exclusions.length})</h2>
+        <p className="muted">These customers are removed from the follow-up candidate list and from Work Agent automatic follow-up eligibility. Click restore to put them back.</p>
+        {exclusions.length ? exclusions.map((e: any) => <div key={e.conversation_id} style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '4px 0' }}><span>{e.full_name || e.phone || ('Conversation #' + e.conversation_id)} <small>{e.reason || ''}</small></span><button className="miniBtn" onClick={() => void restoreExcluded(Number(e.conversation_id))}>Restore follow-up</button></div>) : <p>No excluded customers.</p>}
+      </section>
     </>}
   </>;
 }

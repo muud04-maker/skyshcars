@@ -63,7 +63,7 @@ export async function listConversations(limit = INBOX_LIMIT, opts: { archived?: 
       LEFT JOIN conversation_state s ON s.conversation_id=co.id
       LEFT JOIN customer_qualifications q ON q.customer_id=co.customer_id
       WHERE ${arch}${search}
-      ORDER BY needs_reply DESC,priority_score IS NULL,priority_score DESC,co.last_message_at DESC,co.id DESC LIMIT ${cap}`, args);
+      ORDER BY co.last_message_at DESC,co.id DESC LIMIT ${cap}`, args);
     return list.map(normRow);
   } catch {
     const list = await rows<any>(`SELECT co.id, co.channel, co.external_user_id, co.mode, co.last_message_at, c.full_name, c.phone,

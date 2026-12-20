@@ -643,6 +643,8 @@ async function getCandidate(id: number) { return one<any>(CANDIDATES+' AND c.id=
 async function checkCandidate(c: any, kind: FollowupKind, planning=false) {
   if (!c) return 'Conversation not found';
   const blocked=workContactBlock(c.work_contact_state); if(blocked)return blocked;
+  const followupExcluded=await one<any>('SELECT id FROM whatsapp_followup_exclusions WHERE customer_id=? AND active=1 LIMIT 1',[c.customer_id]).catch(()=>null);
+  if(followupExcluded)return 'Customer removed from follow-up by administrator';
   if(Number(c.shipment_active))return 'Active shipment requires staff handling';
   if(Number(c.has_completed)&&!Number(c.review_completed))return 'Completed order review not yet eligible or already requested';
   const recent = await rows<any>(`SELECT m.body FROM messages m JOIN conversations co ON co.id=m.conversation_id
@@ -660,6 +662,7 @@ async function checkCandidate(c: any, kind: FollowupKind, planning=false) {
 }
 export async function scanFollowups(actor: string) {
   if (!await enabled('work')) throw new Error('Enable Work Agent AI first');
+  await import('./sales-inbox').then(m=>m.ensureSalesInboxSchema()).catch(()=>null);
   await retireStaleWorkDrafts(actor);
   // Sales presents the full-history priorities; Work evaluates them before creating any draft.
   const preparation = await prepareCustomerQualifications({ limit: 1500, actor }).catch(() => null);
@@ -672,6 +675,7 @@ export async function scanFollowups(actor: string) {
   const candidates = await rows<any>(`SELECT x.*,q.score priority_score,q.band priority_band,q.summary priority_summary
     FROM (${base}) x JOIN customer_qualifications q ON q.customer_id=x.customer_id
     WHERE q.do_not_contact=0 AND (q.score>=50 OR x.marketing_opt_in=1)
+      AND NOT EXISTS(SELECT 1 FROM whatsapp_followup_exclusions e WHERE e.customer_id=x.customer_id AND e.active=1)
     ORDER BY q.score DESC,x.last_activity_ms DESC LIMIT 100`);
   let created=0, skipped=0, autoApproved=0;
   const policy=await workPolicy();

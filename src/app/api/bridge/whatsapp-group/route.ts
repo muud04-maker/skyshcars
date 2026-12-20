@@ -2,6 +2,7 @@ import {createGroupImport} from '../../../../lib/group-import';
 import {bridgeAuthorized,isGroupAllowed,touchGroup,isSupplierContactAllowed,touchSupplierContact} from '../../../../lib/group-reader';
 import {getAutomationSettings} from '../../../../lib/automation';
 import {isAutomationPaused} from '../../../../lib/automation-pause';
+import {autoPublishWhatsAppImport} from '../../../../lib/whatsapp-auto-publish';
 export const dynamic='force-dynamic';
 export async function POST(req:Request){
   if(!bridgeAuthorized(req))return Response.json({error:'Unauthorized'},{status:401});
@@ -15,6 +16,8 @@ export async function POST(req:Request){
     if(!allowedGroup&&!allowedContact)return Response.json({error:'Source is not authorized in Sky Cars Admin'},{status:403});
     const out=await createGroupImport(b);
     if(allowedGroup)await touchGroup(name,String(b.messageId||''),gid); else await touchSupplierContact(gid,String(b.messageId||''));
-    return Response.json({ok:true,...out});
+    let auto:any=null;
+    if(out?.created&&out?.listing){try{auto=await autoPublishWhatsAppImport(Number(out.id));}catch(e:any){console.error('WHATSAPP_AUTO_PUBLISH',e?.message||e);}}
+    return Response.json({ok:true,...out,auto});
   }catch(e:any){console.error('GROUP_BRIDGE',e);return Response.json({error:'Import failed temporarily; the bridge will retry.'},{status:503})}
 }

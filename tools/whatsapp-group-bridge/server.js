@@ -592,11 +592,11 @@ function looksLikeListingStart(body) {
   const t = String(body || '');
   return t.length >= 15 && /(?:\$\s*[0-9]|\bUSD\b)/i.test(t) && /\b(?:19[89]\d|20[0-3]\d)\b/.test(t);
 }
-function pendingKeyFor(groupId, sender) {
+function pendingKeyFor(groupId, sender, textlessOnly = false) {
   const prefix = groupId + '|' + sender + '|';
   const base = groupId + '|' + sender;
   let found = null;
-  for (const k of pending.keys()) if (k === base || k.startsWith(prefix)) found = k;
+  for (const k of pending.keys()) if ((k === base || k.startsWith(prefix)) && (!textlessOnly || !(pending.get(k)?.texts || []).some(Boolean))) found = k;
   return found || null;
 }
 
@@ -610,7 +610,16 @@ async function processMessage(message) {
   const sender = String(message.author || message.from || '');
   const baseKey = groupId + '|' + sender;
   const messageId = message.id?._serialized || `${groupId}-${sender}-${message.timestamp || Date.now()}`;
-  let key = looksLikeListingStart(body) ? baseKey + '|' + messageId : (pendingKeyFor(groupId, sender) || baseKey);
+  let key;
+  if (looksLikeListingStart(body)) {
+    // The shop sends photos first, then the listing text. Claim the preceding text-less photo bucket.
+    key = pendingKeyFor(groupId, sender, true) || baseKey + '|' + messageId;
+  } else if (message.hasMedia && !body) {
+    // Start a fresh album after a completed listing; continue the open album if there is one.
+    key = pendingKeyFor(groupId, sender, true) || baseKey + '|' + messageId;
+  } else {
+    key = pendingKeyFor(groupId, sender) || baseKey;
+  }
   let senderName = null;
   let senderPhone = null;
   try {
@@ -715,7 +724,7 @@ async function catchUp(source = 'scheduled') {
       const messages = await chat.fetchMessages({ limit: 100 });
       const cutoff = checkpoint.groupId === group.id
         ? Number(checkpoint.lastMessageTimestamp || 0)
-        : Math.floor(Date.now() / 1000) - 24 * 60 * 60; // initial / no-checkpoint lookback
+        : Math.floor(Date.now() / 1000) - 48 * 60 * 60; // initial / no-checkpoint lookback
       const ordered = (messages || [])
         .filter((message) => Number(message.timestamp || 0) >= cutoff)
         .sort((a, b) => Number(a.timestamp || 0) - Number(b.timestamp || 0));

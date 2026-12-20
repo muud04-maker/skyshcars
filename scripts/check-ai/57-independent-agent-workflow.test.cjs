@@ -113,5 +113,5 @@ test('customer list and inbox expose priority and Human Agent owns supervisor es
   assert.match(read('src/app/admin/ai-agents/human/HumanAgentDashboard.tsx'),/Approve &amp; execute/);
   assert.match(read('src/app/admin/_components/AdminShell.tsx'),/\/admin\/ai-agents\/human/);
   assert.match(read('src/lib/inbox.ts'),/LEFT JOIN customer_qualifications/);
-  assert.match(read('src/lib/inbox.ts'),/needs_reply DESC,priority_score IS NULL,priority_score DESC/);
+  assert.ok(read('src/lib/inbox.ts').includes('ORDER BY co.last_message_at DESC,co.id DESC LIMIT'));
 });

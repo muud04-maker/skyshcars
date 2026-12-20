@@ -14,6 +14,9 @@ export async function GET(){const d=await adminDenied();if(d)return d;try{return
 export async function POST(req:Request){
   const d=await adminDenied();if(d)return d;
   const b=await req.json().catch(()=>({}));
+  if(b.action==='auto_publish'){
+    try{const {autoPublishWhatsAppImport}=await import('../../../../../lib/whatsapp-auto-publish');const all=await listGroupImports();const out=[];for(const it of all.filter((x:any)=>x.source==='whatsapp_group'&&x.review_status==='pending')){out.push(await autoPublishWhatsAppImport(it.id).catch((e:any)=>({id:it.id,ok:false,error:String(e?.message||e)})));}return Response.json({ok:true,results:out});}catch(e:any){return Response.json({error:String(e?.message||'Auto publish failed')},{status:400});}
+  }
   if(b.action==='backfill'){
     try{return Response.json(await backfillInventoryIdentity(Number(b.limit)||80))}
     catch{return needsSetupJson()}
