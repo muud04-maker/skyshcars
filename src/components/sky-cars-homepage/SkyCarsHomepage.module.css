@@ -600,3 +600,5 @@
 .search .searchDept { width: auto; max-width: 140px; height: 100%; margin: 0; border-radius: 0; }
 .search input { width: auto; height: 100%; margin: 0; }
 @media (max-width: 620px) { .search .searchDept { max-width: 96px; font-size: 12.5px; } }
+
+.logoImg{height:44px;width:auto;display:block;border-radius:6px}@media(max-width:760px){.logoImg{height:36px}}

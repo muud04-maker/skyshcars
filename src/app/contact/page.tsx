@@ -40,6 +40,7 @@ export default function Contact(){
         <span className="eyebrow">DIRECT CONTACT</span>
         <h2>WhatsApp the team</h2>
         <p>Send a vehicle link or stock number and ask for current photos, availability or a shipping quote.</p>
+        <p><b>Location:</b> Guangzhou, China. <b>Office &amp; warehouse:</b> Foshan City, China.<br/>Customers can visit our office or warehouse anytime — message us first on WhatsApp and we will welcome you.</p>
         <div className="emptyActions"><a className="btn" href={waLink('Hello Sky Cars, I would like help with a vehicle.')} target="_blank" rel="noreferrer">WhatsApp the team</a><a className="btn alt" href="/quote">Request a quote</a></div>
       </aside>
     </div>

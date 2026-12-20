@@ -90,3 +90,23 @@ export async function recentActiveAdContext(limit = 6) {
     WHERE a.status='active' AND (a.starts_at IS NULL OR a.starts_at<=NOW()) AND (a.ends_at IS NULL OR a.ends_at>=NOW())
     ORDER BY a.priority DESC,a.featured DESC,a.updated_at DESC LIMIT ${Math.max(1, Math.min(20, Number(limit) || 6))}`);
 }
+
+export async function activeAdVehicleForText(text: string) {
+  const t = String(text || '').toLowerCase(); if (!t.trim()) return null;
+  const ads = await recentActiveAdContext(20).catch(() => [] as any[]);
+  const hits = ads.filter((a: any) => {
+    const stock = String(a.stock_no || '').toLowerCase(); const brand = String(a.brand || '').toLowerCase(); const model = String(a.model || '').toLowerCase();
+    if (stock && t.includes(stock)) return true;
+    const phrase = (brand + ' ' + model).trim(); if (phrase && t.includes(phrase)) return true;
+    return model.length >= 4 && t.includes(model);
+  });
+  if (!hits.length) return null;
+  let chosen: any = hits.length === 1 ? hits[0] : null;
+  if (!chosen) {
+    const years = [...t.matchAll(/\b(19|20)\d{2}\b/g)].map(m => Number(m[0]));
+    const yh = hits.filter((a: any) => years.includes(Number(a.model_year)));
+    if (yh.length === 1) chosen = yh[0];
+  }
+  if (!chosen) return null;
+  return one<any>('SELECT v.* FROM vehicles v WHERE v.id=? LIMIT 1', [Number(chosen.vehicle_id)]).catch(() => null);
+}

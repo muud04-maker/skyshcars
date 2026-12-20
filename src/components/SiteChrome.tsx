@@ -4,5 +4,5 @@ export default function SiteChrome({before,after,banner,chat,children}:{before:R
   const pathname=usePathname()||'/';
   const privateShell=pathname.startsWith('/admin')||pathname.startsWith('/lab');
   const homepage=pathname==='/';
-  return <>{!privateShell&&!homepage&&before}{!privateShell&&!homepage&&banner}{children}{!privateShell&&chat}{!privateShell&&!homepage&&after}</>;
+  return <>{!privateShell&&!homepage&&before}{!privateShell&&!homepage&&banner}{children}{!privateShell&&<div className="skyProfileWatermark" aria-hidden="true"><img src="/skycars-profile-web.png" alt=""/></div>}{!privateShell&&chat}{!privateShell&&!homepage&&after}</>;
 }

@@ -178,6 +178,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   const referralHint = i.referralHint || (usePersistedHint ? persistedHint : null);
   const referralContext: ComposeIn = { ...i, referral: i.referral || !!referralHint, referralHint };
   let photoPlan = i.dryRun ? null : await planPhotos(text, i.conversationId).catch(() => null);
+  let adVehicle:any=null; if (i.words) { try { adVehicle=await import('./ad-campaigns').then(m=>m.activeAdVehicleForText(i.words)); } catch {} }
   // An unverified referral already gives us a known model. Never let the photo planner fall back to
   // "Which vehicle?" when the honest next step is the ad link or exact stock number.
   if (referralContext.referral && !i.referralVehicle && photoPlan?.status === 'no_vehicle') photoPlan = null;
@@ -225,7 +226,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         const cats: any[] = await loadAiCars(300).catch(() => []);
         const knownBrands = [...new Set(cats.map((c: any) => String(c.brand || '')).filter(Boolean))];
         const named = inventoryIntent(i.words, knownBrands);
-        let current: any = i.referralVehicle || (currentId ? await aiCarById(currentId).catch(() => null) : null);
+        let current: any = i.referralVehicle || adVehicle || (currentId ? await aiCarById(currentId).catch(() => null) : null);
         // The stored current unit may have become Sold/Reserved after it left the AI Catalog.
         // Keep its real status instead of forgetting the vehicle and asking "Which vehicle?".
         if (!current && currentId) current = await publicVehicleByStockOrUrl('/vehicles/' + currentId).catch(() => null);

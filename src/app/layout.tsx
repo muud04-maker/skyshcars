@@ -23,7 +23,7 @@ export const metadata:Metadata={
   metadataBase:new URL(SITE_URL),
   title:{default:'Sky Cars & Motorcycles | Vehicle Marketplace from China',template:'%s'},
   description:'Explore verified cars and motorcycles in China, compare vehicles, estimate shipping to Africa and request a quote from Sky Cars.',
-  openGraph:{type:'website',siteName:'Sky Cars & Motorcycles',title:'Sky Cars & Motorcycles | Vehicle Marketplace',description:'Cars, motorcycles, sourcing, shipping and export support from China.',url:SITE_URL},
+  openGraph:{type:'website',siteName:'Sky Cars & Motorcycles',title:'Sky Cars & Motorcycles | Vehicle Marketplace',description:'Cars, motorcycles, sourcing, shipping and export support from China.',url:SITE_URL,images:[{url:`${SITE_URL}/skycars-profile-web.png`,width:420,height:420,alt:'Sky Cars & Motorcycles logo'}]},
   alternates:{canonical:SITE_URL},
 };
 
@@ -36,7 +36,7 @@ export default function RootLayout({children}:{children:React.ReactNode}){
     <div className="siteTopbar"><div><span>Vehicle Marketplace &amp; Export from China to Africa and Worldwide</span><div><a href="/tracking">Track shipment</a><a href="/shipping">Shipping estimates</a><a href="/exchange-rates">Exchange rates</a><a href="/faq">Help &amp; FAQ</a></div></div></div>
     <header className="siteHeader">
       <div className="siteHeaderInner">
-        <a className="siteLogo" href="/" aria-label="Sky Cars and Motorcycles home"><span className="siteLogoMark" aria-hidden="true">SC</span><span>SKY CARS<em>MOTORCYCLES</em></span></a>
+        <a className="siteLogo" href="/" aria-label="Sky Cars and Motorcycles home"><img className="siteLogoImg" src="/skycars-logo-official.png" alt="Sky Cars & Motorcycles"/></a>
         <form className="siteSearch" action="/vehicles" role="search">
           <input name="q" placeholder="Search by brand, model, year or stock number..." aria-label="Search vehicles"/>
           <button type="submit" aria-label="Search vehicles">Find a vehicle</button>
@@ -60,6 +60,7 @@ export default function RootLayout({children}:{children:React.ReactNode}){
         <div className="siteFooterBrand">
           <b>SKY CARS &amp; MOTORCYCLES</b>
           <p>Vehicle marketplace, sourcing and export support from China. We help you find the right car or motorcycle and coordinate international shipping.</p>
+          <p><b>Guangzhou, China</b> · Office &amp; warehouse in Foshan City · Visitors welcome anytime</p>
           <div className="footerBadges"><span>Verified stock photos</span><span>WhatsApp support</span><span>Shipping guidance</span></div>
         </div>
         <div><h4>Shop</h4><a href="/vehicles">Available vehicles</a><a href="/sold-vehicles">Sold vehicles</a><a href="/cars">Cars</a><a href="/motorcycles">Motorcycles</a><a href="/compare">Compare</a></div>

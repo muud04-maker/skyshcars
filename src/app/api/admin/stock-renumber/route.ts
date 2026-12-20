@@ -5,6 +5,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   if (!await isAdmin()) return Response.json({ error: 'Unauthorized' }, { status: 401 });
+  await ensureStockAliasSchema();
+  const probeAlias=new URL(req.url).searchParams.get('alias');
+  if(probeAlias){ const ar=await one<any>('SELECT alias_key,vehicle_id,old_stock_no FROM vehicle_stock_aliases WHERE alias_key=? LIMIT 1',[stockAliasKey(probeAlias)]); let pv:any=null; try{pv=await (await import('../../../../lib/vehicles')).publicVehicleByStockOrUrl('stock '+probeAlias);}catch(e:any){pv={error:String(e?.message||e)}} return Response.json({ok:true,probeAlias,key:stockAliasKey(probeAlias),alias:ar||null,vehicle:pv?{id:pv.id,stock_no:pv.stock_no,status:pv.status,error:pv.error}:null}); }
   const v = await rows<any>('SELECT id,stock_no,status FROM vehicles ORDER BY id');
   const statuses: Record<string, number> = {}; for (const x of v) statuses[String(x.status||'')] = (statuses[String(x.status||'')]||0)+1;
   const a: any = await one<any>('SELECT COUNT(*) n FROM vehicle_stock_aliases');

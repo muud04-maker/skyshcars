@@ -134,3 +134,6 @@ footer{display:grid;grid-template-columns:2fr repeat(3,1fr);padding:45px 5%;gap:
 
 /* Live currency conversion */
 .currencySwitch{display:flex;align-items:center;gap:5px;font-size:12px;color:#d7e5f3}.currencySwitchLabel{text-transform:uppercase;letter-spacing:.05em;font-size:10px}.currencySwitch select{max-width:146px;border:1px solid #36536b;border-radius:7px;background:#0d2941;color:#fff;font:inherit;padding:4px 5px}.fxBase{opacity:.65;font-size:.72em;font-weight:600;white-space:nowrap}.fxRatesGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}.fxRatesTable{width:100%;border-collapse:collapse}.fxRatesTable td{padding:7px 6px;border-bottom:1px solid #e3ebf3}.fxRatesTable td:last-child{text-align:right;font-weight:800}
+
+.siteLogoImg{height:42px;width:auto;display:block;border-radius:6px}.site-logo img{object-fit:contain}@media(max-width:760px){.siteLogoImg{height:34px}}
+.skyProfileWatermark{position:fixed;left:14px;bottom:14px;width:78px;height:78px;z-index:1;pointer-events:none;opacity:.14;border-radius:12px;overflow:hidden;filter:saturate(.9)}.skyProfileWatermark img{width:100%;height:100%;object-fit:cover;display:block}@media(max-width:760px){.skyProfileWatermark{width:54px;height:54px;opacity:.10}}

@@ -57,10 +57,7 @@ const money = (value: number) => new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
 }).format(value);
 
-const logo = <span className={styles.logo}>
-  <span className={styles.logoMark} aria-hidden="true"><i /><i /></span>
-  <span className={styles.logoWords}><strong>SKY CARS</strong><small>MOTORCYCLES</small></span>
-</span>;
+const logo = <span className={styles.logo}><img src="/skycars-logo-official.png" alt="Sky Cars & Motorcycles" className={styles.logoImg}/></span>;
 
 function VehicleCard({ vehicle }: { vehicle: SkyVehicle }) {
   return <article className={styles.vehicleCard}>
