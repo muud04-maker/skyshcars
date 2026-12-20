@@ -284,10 +284,9 @@ export async function organicFacebookCaption(v: any) {
     v.location ? `Location: ${v.location}` : '',
     v.stock_no ? `Stock number: ${v.stock_no}` : '',
   ].filter(Boolean);
-  const vehicleLink = `${SITE}/vehicles/${v.id}`;
-  const waText = `Hello Sky Cars, I am interested in ${title}${v.stock_no ? ' (stock ' + v.stock_no + ')' : ''}: ${vehicleLink}`;
-  const whatsapp = `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(waText)}`;
-  return [intro, `${title}${v.stock_no ? ' — Stock ' + v.stock_no : ''}`, specs.join('\n'), price, `View full details and photos: ${vehicleLink}`, `WhatsApp us: ${whatsapp}`, '#SkyCars'].join('\n\n');
+  // Facebook is now a no-link post: no website URL and no wa.me URL in the caption.
+  // A native WhatsApp button can only be added from Facebook's composer (Graph API does not persist it for organic photo posts).
+  return [intro, `${title}${v.stock_no ? ' — Stock ' + v.stock_no : ''}`, specs.join('\n'), price, '#SkyCars'].join('\n\n');
 }
 
 
