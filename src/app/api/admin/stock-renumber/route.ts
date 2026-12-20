@@ -5,7 +5,6 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   if (!await isAdmin()) return Response.json({ error: 'Unauthorized' }, { status: 401 });
-  await ensureStockAliasSchema();
   const v = await rows<any>('SELECT id,stock_no,status FROM vehicles ORDER BY id');
   const statuses: Record<string, number> = {}; for (const x of v) statuses[String(x.status||'')] = (statuses[String(x.status||'')]||0)+1;
   const a: any = await one<any>('SELECT COUNT(*) n FROM vehicle_stock_aliases');
