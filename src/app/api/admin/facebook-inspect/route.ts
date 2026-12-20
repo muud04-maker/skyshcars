@@ -18,3 +18,22 @@ export async function GET(req: Request) {
     return Response.json({ status: r.status, what, data: j }, { status: 200 });
   } catch (e: any) { return Response.json({ error: String(e?.message || e) }, { status: 400 }); }
 }
+
+export async function POST(req: Request) {
+  const d = await adminDenied(); if (d) return d;
+  try {
+    const b = await req.json().catch(() => ({}));
+    const token = await resolvePageToken();
+    const postId = String(b.post_id || '').trim();
+    if (!postId) return Response.json({ error: 'post_id required' }, { status: 400 });
+    if (b.action === 'update_post') {
+      const form = new URLSearchParams();
+      if (typeof b.message === 'string') form.set('message', b.message);
+      if (b.call_to_action !== undefined) form.set('call_to_action', JSON.stringify(b.call_to_action));
+      const r = await fetch(GRAPH + '/' + encodeURIComponent(postId), { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/x-www-form-urlencoded' }, body: form.toString() });
+      const j = await r.json().catch(() => null);
+      return Response.json({ status: r.status, result: j });
+    }
+    return Response.json({ error: 'Unknown action' }, { status: 400 });
+  } catch (e: any) { return Response.json({ error: String(e?.message || e) }, { status: 400 }); }
+}
