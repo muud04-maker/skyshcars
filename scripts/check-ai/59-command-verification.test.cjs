@@ -52,3 +52,10 @@ test('automation cost limits are database-backed and feed the budget checks', ()
   assert.match(auto, /policy\?\.work_daily_cap/);
   assert.match(read('src/app/api/admin/ai-agents/route.ts'), /case 'automation_limits'/);
 });
+
+test('Work/Supervisor analysis JSON truncation is retried with a larger token cap', () => {
+  const control = read('src/lib/agent-control.ts');
+  assert.match(control, /callAgentModel\(2400\)/);
+  assert.match(control, /finish_reason !== 'length'/);
+  assert.match(control, /callAgentModel\(4000\)/);
+});
