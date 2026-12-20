@@ -233,14 +233,15 @@ export async function publicVehicleByStockOrUrl(text: unknown) {
   // Only an explicit stock number counts - never a year or a price ("Stock number: 873", "SC-873").
   const stock = (/(?:\bstock\s*(?:number|no\.?)?\s*[:#]?\s*|\bsc[-\s]?)0*(\d{2,7})\b/i.exec(t)?.[1] || '');
   const stockNo = stock ? 'SC' + String(stock).padStart(5, '0') : '';
-  if (!urlId && !stockNo) return null;
+  const skyStock = (/\bSKY-[A-Z0-9-]{5,40}\b/i.exec(t)?.[0] || '').toUpperCase();
+  if (!urlId && !stockNo && !skyStock) return null;
   if (!dbConfigured()) {
     const list = combinedFallbackInventory();
-    return list.find((v: any) => (urlId && String(v.id) === urlId) || (stockNo && String(v.stock_no || '').replace(/\D/g, '').replace(/^0+/, '') === String(stock).replace(/^0+/, ''))) || null;
+    return list.find((v: any) => (urlId && String(v.id) === urlId) || (skyStock && String(v.stock_no || '').toUpperCase() === skyStock) || (stockNo && String(v.stock_no || '').replace(/\D/g, '').replace(/^0+/, '') === String(stock).replace(/^0+/, ''))) || null;
   }
   try {
-    const where = urlId ? 'v.id=?' : `REPLACE(REPLACE(v.stock_no,'-',''),' ','')=?`;
-    const arg = urlId ? Number(urlId) : stockNo;
+    const where = urlId ? 'v.id=?' : skyStock ? 'UPPER(v.stock_no)=?' : `REPLACE(REPLACE(v.stock_no,'-',''),' ','')=?`;
+    const arg = urlId ? Number(urlId) : skyStock || stockNo;
     const row = await one<any>(`SELECT v.* FROM vehicles v WHERE ${where} AND ${publicStatusCondition('all', 'v')} AND ${NOT_PENDING_GROUP}
       AND NOT (v.category='motorcycle' AND (TRIM(COALESCE(v.brand,''))='' OR TRIM(COALESCE(v.model,''))='')) LIMIT 1`, [arg]);
     return row || null;
