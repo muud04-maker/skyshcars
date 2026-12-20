@@ -456,6 +456,7 @@ async function maybeAutoPublishTelegram(itemId: number) {
     await telegramEvent('automatic_publish_failed', 'failed', { error: safeTelegramError(error) }, {
       importItemId: itemId, vehicleId: item.vehicle_id,
     });
+    await import('./agent-events').then(m=>m.agentEvent(null,null,'vehicle_import_publication_failed','failed',{import_item_id:itemId,vehicle_id:item.vehicle_id||null,error:safeTelegramError(error)})).catch(()=>null);
     return { status: 'pending', reasons: [safeTelegramError(error)] };
   }
 }
@@ -577,6 +578,7 @@ export async function processTelegramQueue(maxGroups = 8) {
       await db().execute(`UPDATE telegram_updates SET state='failed',error=?
         WHERE update_id IN (${claimed.map(() => '?').join(',')})`, [message, ...claimed.map((row) => row.last_update_id)]).catch(() => {});
       await telegramEvent('message_failed', 'failed', { error: message }, { sourceMessageId: Number(claimed[0].id) });
+      await import('./agent-events').then(m=>m.agentEvent(null,null,'vehicle_import_processing_failed','failed',{source_message_id:Number(claimed[0].id),error:message})).catch(()=>null);
       results.push({ state: 'failed', error: message });
     }
   }

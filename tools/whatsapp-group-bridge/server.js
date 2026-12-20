@@ -53,6 +53,7 @@ if (!secret) {
 
 let allowed = [];
 let allowedContacts = [];
+let clientReady = false;
 let account = '';
 let visible = 0;
 let state = 'starting';
@@ -298,7 +299,7 @@ async function refreshConfig() {
     })).filter((contact) => contact.phone.length >= 7 && contact.phone.length <= 15);
     log('Authorized groups:', allowed.map((group) => group.name).join(', ') || '(none)');
     log('Authorized supplier contacts:', allowedContacts.map((contact) => contact.name).join(', ') || '(none)');
-    if (json.manualSync && Number(json.manualSync.requestedAt && new Date(json.manualSync.requestedAt).getTime()) > Number(refreshConfig.lastManualAt || 0)) {
+    if (clientReady && json.manualSync && Number(json.manualSync.requestedAt && new Date(json.manualSync.requestedAt).getTime()) > Number(refreshConfig.lastManualAt || 0)) {
       refreshConfig.lastManualAt = new Date(json.manualSync.requestedAt).getTime();
       log('Manual synchronization requested through Admin; catching up recent group messages.');
       setTimeout(() => catchUp('manual').catch((error) => fail('Manual catch-up failed:', error.message)), 100);
@@ -528,6 +529,7 @@ client.on('qr', async (qr) => {
 
 client.on('authenticated', () => log('WhatsApp login accepted; the local session is saved.'));
 client.on('ready', async () => {
+  clientReady = true;
   log(`Sky Cars Group Reader v${VERSION} READY (read-only, never sends WhatsApp messages)`);
   currentQr = null;
   const info = client.info || {};
