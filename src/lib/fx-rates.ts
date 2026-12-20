@@ -119,3 +119,11 @@ export async function fxContextForSales(): Promise<string> {
   const pairs = compact.filter(c => Number(s.rates[c]) > 0).map(c => `${c} ${Number(s.rates[c]).toLocaleString('en-US', { maximumFractionDigits: 2 })}`).join('; ');
   return `LIVE USD REFERENCE EXCHANGE RATES (source ${s.source}; provider last updated ${s.as_of || 'unknown'}; fetched ${s.fetched_at}${s.stale ? '; STALE CACHE - tell the customer rates may be outdated' : ''}). 1 USD = ${pairs}. Use only for indicative conversions; quote the confirmed Sky Cars price in USD as the authoritative amount. When the customer asks any exchange-rate or currency-conversion question, answer the conversion directly and approximately from these rates before asking about a specific vehicle. If they mention a USD vehicle budget, give its local-currency equivalent too. Say 'approximately' and note that daily reference rates are not a payment guarantee.`;
 }
+
+export function isFxQuestion(text: string): boolean {
+  const t = String(text || ''); if (!t.trim()) return false;
+  if (/\b(exchange\s*rates?|forex|currency\s*(?:rate|conversion)|convert(?:ing)?\s+(?:\$|usd|\d)|how much is\s+\$?\d[\d,.]*\s*(?:usd|dollars?)?\s*(?:in|to)\b)/i.test(t)) return true;
+  const hasCode = /\b(?:USD|NGN|GHS|KES|TZS|UGX|ZAR|ZMW|RWF|ETB|DZD|MAD|EGP|TND|XOF|XAF|AED|SAR|QAR|KWD|BHD|OMR|JOD|LBP|IQD|ILS|TRY)\b/i.test(t);
+  const hasName = /\b(?:naira|cedi|shilling|rand|kwacha|franc|birr|dinar|dirham|riyal|lira|shekel|metical|kwanza|pula|rupee|ariary|dalasi|leone|escudo|dobra|nakfa|ouguiya)\b/i.test(t);
+  return (hasCode || hasName) && /\b(?:convert|worth|how much|rate|in|to|from)\b/i.test(t);
+}

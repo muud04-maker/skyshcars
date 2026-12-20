@@ -1,3 +1,4 @@
+import {isFxQuestion} from './fx-rates';
 /*
   Builds the reply text for a customer burst (no sending). Used by the sales engine and the admin
   "Test the AI" box. Parts 3-5 extend this: referral, strict matching, context, slots.
@@ -127,6 +128,7 @@ export function referralNote(i: ComposeIn) {
 export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise<ComposeOut> {
   const hasMedia = (i.burst || []).some(b => ['image', 'audio', 'video', 'document'].includes(String(b.message_type)));
   const text = i.words || 'The customer sent a photo/voice note/document without words. Reply briefly and ask what they are looking for.';
+  // Currency/exchange-rate questions must reach the LLM with live FX context, not the vehicle-clarification branch.
   /*
     Sky Cars business policy (brief sections 2-4): team voice, short replies, answer-first, the official
     shipping ranges and the third-party payment procedure. Loaded per reply from admin settings so staff
@@ -200,7 +202,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   let vehicleFactNote = '';
   // Vehicle context (referral -> current car -> matched record). "more info on this" / "price?" must
   // be answered from the real record - never with a hold. Alternatives are real AI-catalog rows only.
-  if (i.words && !photoPlan) {
+  if (i.words && !photoPlan && !isFxQuestion(i.words)) {
     try {
       const vIntent = vehicleIntent(i.words);
       if (vIntent && vIntent !== 'photos' && vIntent !== 'shipping') {
@@ -272,7 +274,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   // Inventory questions ("Do you have cars?", "Gaari ma haysa?", "Any Toyota?", "SUV?", "cars under
   // $7000") are answered from the AI Catalog - never with the hold line. The count and the cars come
   // from the catalog rows, so nothing can be invented.
-  if (i.words && !photoPlan) {
+  if (i.words && !photoPlan && !isFxQuestion(i.words)) {
     try {
       const cars: any[] = await loadAiCars(300);
       const knownBrands = [...new Set(cars.map((c: any) => String(c.brand || '')).filter(Boolean))];
