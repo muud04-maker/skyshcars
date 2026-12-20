@@ -162,6 +162,7 @@ export function rankReferralCandidates(
 
   // 2. Model evidence is required for a confident single answer.
   const strong = pool.filter((v) => modelEvidence(query, v));
+  if (strong.length) { const distinctModels = new Set(strong.map((v) => normalize(v.brand) + '|' + normalize(v.model))); if (distinctModels.size > 1) return { kind: 'candidates', list: strong.slice(0, 8), reason: 'multiple_models' }; }
   if (strong.length) {
     // Hidden safety net: when the ad names a motorcycle model word we did not match, do not guess.
     pool = strong;
