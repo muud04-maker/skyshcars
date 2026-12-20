@@ -16,12 +16,12 @@ import { history } from './conversations';
 import { getState, saveSlots } from './conversation-state';
 import { isHardcodedLang, languageName, type LangCode } from './ai-rules/language';
 import { detectCustomerLanguage, saveDetectedLanguage } from './language-detect';
-import { filterInventory, inventoryAnswer, inventoryIntent } from './ai-rules/inventory-intent';
+import { budgetRange, filterInventory, inventoryAnswer, inventoryIntent } from './ai-rules/inventory-intent';
 import { buyingSignal, needsHumanNow, signalNextStep, signalStaffReason } from './ai-rules/buying-signal';
 import { flagForStaff } from './conversation-state';
 import { createTask } from './staff-tasks';
 import { DEFAULT_POLICY, getBusinessPolicy, policyNote } from './business-policy';
-import { isGenericOnly, normalize, matchVehicles } from './ai-rules/match';
+import { isGenericOnly, normalize, matchVehicles, unexplainedTokens } from './ai-rules/match';
 import { planPhotosForVehicles } from './whatsapp-photos';
 import { yearsIn, namedSpecificModel, narrowToNamedModel, sameModel } from './ai-rules/photo-pick';
 import { decideHold } from './ai-rules/answer-guard';
@@ -281,7 +281,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
             : '';
           vehicleFactNote = ` The customer asked about the vehicle this conversation is about. Use ONLY these real fields (skip blanks, never invent): ${vehicleDetails(current, 'en', { maxLines: 9 }).split('\n').slice(1).join(' | ')}${alternativeFacts}. Answer in ${languageName(lang)} in a short sales style and offer the next step.`;
           }
-        } else if (!current && !referralContext.referral) {
+        } else if (!current && !referralContext.referral && !named) {
           // Nothing to resolve from: ONE concise clarification, not a vague hold.
           if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) return { text: clarifyVehicle(lang), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: [], needsStaff: null };
           vehicleFactNote = ` The customer asked about a vehicle but we cannot tell which one. Ask ONE short question in ${languageName(lang)}: name the model or send the stock number.`;
@@ -297,6 +297,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
       const cars: any[] = await loadAiCars(300);
       const knownBrands = [...new Set(cars.map((c: any) => String(c.brand || '')).filter(Boolean))];
       let inv = inventoryIntent(i.words, knownBrands);
+      if (inv && inv.kind === 'brand' && inv.maxPrice == null) { const priorBudget = budgetRange(i.words) || budgetRange(recent); if (priorBudget) inv = { ...inv, ...priorBudget }; }
       let invText = i.words;
       const justSentRef = /\b(?:this|that|the)\s+(?:one|car|motorcycle|motorbike|bike|vehicle|unit)\b|\b(?:just|already)\s+(?:sent|send|shared|posted|showed)\b/i.test(i.words);
       if (justSentRef) {
@@ -339,6 +340,17 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           Brief items 58/73: a named brand/model we do not stock is a SOURCING request, not an
           availability answer. Queue it once per chat so a human can source it and mark it done.
         */
+        const missingModel = inv.kind === 'brand' ? unexplainedTokens(invText, matched as any) : [];
+        if (missingModel.length && inv.brand && lang === 'en') {
+          const wanted = `${inv.brand} ${missingModel.join(' ')}`.replace(/\b\w/g, (ch: string) => ch.toUpperCase());
+          await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 4, reason: `customer asked for ${wanted} - not in the current AI catalogue` }).catch(() => {});
+          const lines = matched.slice(0, 3).map((v: any) => `- ${carTitle(v)}${money(v.price_usd) ? ` - ${money(v.price_usd)}` : ''}${v.stock_no ? ` (${v.stock_no})` : ''}`).join('\n');
+          const range = inv.minPrice != null && inv.maxPrice != null ? ` between ${Number(inv.minPrice).toLocaleString('en-US')} and ${Number(inv.maxPrice).toLocaleString('en-US')}` : inv.maxPrice != null ? ` under ${Number(inv.maxPrice).toLocaleString('en-US')}` : '';
+          const text = matched.length
+            ? `We don't currently have a ${wanted} in stock.${range ? ` In your budget${range}, we have these Toyota options:` : ' Here are some Toyota options we have:'}\n${lines}\n\nWould you like details or photos of one of these?`
+            : `We don't currently have a ${wanted} in stock${range ? ` and no other Toyota in that budget` : ''}. Tell me your budget or another model and I will check the current stock.`;
+          return { text, lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: matched.slice(0, 3).map((c: any) => carTitle(c)), needsStaff: null };
+        }
         if (!matched.length && inv.kind === 'brand' && inv.brand) {
           await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 4, reason: `customer asked for ${inv.brand} - not in the current AI catalogue` }).catch(() => {});
         }
