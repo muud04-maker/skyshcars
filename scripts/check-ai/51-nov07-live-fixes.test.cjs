@@ -99,7 +99,7 @@ test('staff playbook pairs customer questions with the staff answer and ignores 
   assert.equal(hits.length, 1);
   assert.equal(pb.similarPairs('where is your location', pairs, { excludeConversationId: 1 }).length, 0);
   assert.match(pb.playbookNote(hits), /HOW OUR STAFF ANSWERED/);
-  assert.match(pb.playbookNote(hits), /never copy a price/);
+  assert.match(pb.playbookNote(hits), /never copy a vehicle/); assert.match(pb.playbookNote(hits), /OWNER-APPROVED NEGOTIATION POLICY/);
 });
 
 test('compose path no longer replaces answers with the hold line just because no car was named', () => {

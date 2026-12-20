@@ -135,5 +135,5 @@ export function similarPairs(query: string, pairs: PlaybookPair[], opts: { k?: n
 export function playbookNote(pairs: PlaybookPair[]) {
   if (!pairs.length) return '';
   const lines = pairs.map((p, i) => `${i + 1}. Customer: "${p.q.replace(/\s+/g, ' ').slice(0, 160)}" -> Our staff answered: "${p.a.replace(/\s+/g, ' ').slice(0, 260)}"`);
-  return ` HOW OUR STAFF ANSWERED SIMILAR QUESTIONS (real past chats with other customers). Answer the way our staff do - same facts about our business (location, shipping, payment, process), same short friendly tone. Vehicle prices, stock and photos still come ONLY from DATABASE FACTS; never copy a price or a vehicle from these examples. Do not reply "Let me confirm" when these answers already cover the question:\n${lines.join('\n')}`;
+  return ` HOW OUR STAFF ANSWERED SIMILAR QUESTIONS (real past chats with other customers). Answer the way our staff do - same facts about our business (location, shipping, payment, process), same short friendly tone. Vehicle specs, stock and photos still come ONLY from DATABASE FACTS; never copy a vehicle from these examples. For discount / last-price style follow the OWNER-APPROVED NEGOTIATION POLICY, not a number quoted to somebody else. Do not reply "Let me confirm" when these answers already cover the question:\n${lines.join('\n')}`;
 }

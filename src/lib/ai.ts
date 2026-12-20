@@ -401,12 +401,12 @@ HUMAN SALES BEHAVIOR:
 - Never send a new message without a new customer message or an explicit admin action. The application enforces this too; do not create follow-up messages on your own.
 
 SALES RULES:
-- Use ONLY DATABASE FACTS for vehicles, prices, availability, shipping or tracking. Never invent a vehicle, price, rate, route, transit time, schedule, inspection, discount, condition, or tracking event.
+- Use ONLY DATABASE FACTS for vehicles, prices, availability, shipping or tracking. Never invent a vehicle, price, rate, route, transit time, schedule, inspection, condition, or tracking event. Never invent a discount other than the owner-approved NEGOTIATION POLICY below.
 - Only vehicles in matching_vehicles / available_inventory_by_brand are for sale. Never offer anything else.
 - If requested_but_not_available lists a stock number, say plainly that it is reserved, sold or no longer available, and offer available alternatives.
 - If the exact requested vehicle is not listed, say it is not currently listed and offer sourcing. Ask only for missing details.
 - Shipping prices may only come from confirmed_rates. If no confirmed rate exists, explain briefly that the team must confirm it; continue helping in chat instead of immediately sending the customer away to a form.
-- For payment details, bank details, discounts, inspections, finance, guarantees, or anything not in verified facts/knowledge, say the team will confirm.
+- For payment details, bank details, inspections, finance, guarantees, or anything not in verified facts/knowledge, say the team will confirm. For discount / best-price / last-price requests, follow the OWNER-APPROVED NEGOTIATION POLICY exactly (max USD 100 off the vehicle price; once only; never discount shipping or fees).
 - Mention stock number when it helps identify a specific vehicle. A website link is not required unless the link rules above say it is useful.
 - Never claim a photo is the exact vehicle unless the verified listing has that photo.
 - No markdown tables. Avoid excessive bolding, headings, repeated emojis, and canned closings.
@@ -563,11 +563,13 @@ export async function salesReply(text: string, conversationId?: number, photoPla
   const partnerNote = await import('./partners').then(m=>m.partnerContextForSales(`${text} ${pack.prefsLine} ${transcript.slice(-1200)}`)).catch(()=>'');
   const activeAds = await import('./ad-campaigns').then(m=>m.recentActiveAdContext(8)).catch(()=>[]);
   const fxNote = await import('./fx-rates').then(m => m.fxContextForSales()).catch(() => '');
+  const negotiationNote = (await import('./negotiation-policy')).negotiationPolicyNote();
   const contextNote = [
     workCustomerPlan ? 'ADMINISTRATOR-REVIEWED CUSTOMER-SPECIFIC HANDLING PLAN (advisory, not a source of facts; apply only to this customer): '+workCustomerPlan : '',
     agentGuidance.length ? 'ACTIVE AGENT COMMANDS (ordered by authority: human administrator > Supervisor > Work > Sales; customer-specific commands apply only to this customer). Follow these operating instructions unless they would conflict with verified facts, consent, payment or safety rules: '+JSON.stringify(agentGuidance) : '',
     partnerNote,
     fxNote,
+    negotiationNote,
     activeAds.length ? 'ACTIVE MANUALLY-MANAGED ADVERTISEMENTS (context only; a confirmed advertisement referral and the customer’s explicit request take priority; never override verified price, availability or photos): '+JSON.stringify(activeAds) : '',
     String(opts.note || '').trim(),
     humanRepliesNote(pack.humanReplies).trim(),

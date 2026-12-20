@@ -48,3 +48,5 @@ export async function staffReferenceNote(query: string, conversationId?: number)
 export async function playbookSize() {
   try { return (await loadPairs()).length; } catch { return 0; }
 }
+
+export async function recentStaffReferences(limit = 6) { try { return (await loadPairs()).slice(0, limit); } catch { return []; } }

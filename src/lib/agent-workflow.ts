@@ -184,6 +184,12 @@ export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sa
       WHERE c.customer_id=? ORDER BY m.id DESC LIMIT 200`, [job.customer_id]).catch(() => []))
       .reverse().map(m => ({ sender: m.sender, direction: m.direction, body: redactSensitiveText(m.body).slice(0, 1200), at: m.created_at }));
   }
+  const sharedQuery = [job?.question, job?.title, (customer as any)?.country, ...messages.slice(-5).map((m:any)=>String(m.body||''))].filter(Boolean).join(' ').slice(0, 2000);
+  let ownerSalesExamples:any[]=[];
+  try { const sp=await import('./staff-playbook'); const refs=await sp.staffReferences(sharedQuery||'price discount shipping last price', undefined, 6); ownerSalesExamples=refs.map(r=>({customer:r.q,owner_reply:r.a})); if(!ownerSalesExamples.length) ownerSalesExamples=(await sp.recentStaffReferences(6)).map(r=>({customer:r.q,owner_reply:r.a})); } catch {}
+  let partnerContext=''; try { partnerContext=await import('./partners').then(m=>m.partnerContextForSales(sharedQuery||'Ghana Tema shipping')).catch(()=>''); } catch {}
+  let ownerKnowledge:any[]=[]; try { const k=await import('./knowledge'); ownerKnowledge=((await k.activeKnowledge(8, sharedQuery||'discount shipping price last price')) as any[]).map((x:any)=>({id:x.id,title:x.title,content:String(x.content||'').slice(0,1400),scope:x.scope||'general',version:x.version||1})); } catch {}
+  const negotiationPolicy=(await import('./negotiation-policy')).negotiationPolicyNote();
   return {
     job: job ? {
       id: job.id, conversation_id: job.conversation_id, title: job.title, question: job.question, status: job.status, priority: job.priority,
@@ -203,5 +209,9 @@ export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sa
     priority_customers: qualifications.map(q => ({ ...q, customer_id: Number(q.customer_id), score: Number(q.score), history_count: Number(q.history_count) })),
     customer, qualification, conversation_history: messages,
     active_commands: activeCommands.map(c=>({ ...c,id:Number(c.id),customer_id:c.customer_id==null?null:Number(c.customer_id),conversation_id:c.conversation_id==null?null:Number(c.conversation_id),priority:Number(c.priority||50) })),
+    owner_sales_examples: ownerSalesExamples,
+    owner_approved_knowledge: ownerKnowledge,
+    negotiation_policy: negotiationPolicy,
+    verified_partner_context: partnerContext,
   };
 }
