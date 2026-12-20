@@ -15,9 +15,9 @@ test('organic facebook publication uses at least three genuine photos and a stru
   assert.match(s,/attached_media: uploadedMedia/);
   assert.match(s,/published: false/);
   assert.match(s,/organicFacebookCaption/);
-  assert.doesNotMatch(s,/View full details and photos:/);
+  assert.match(s,/View full details and photos: \$\{vehicleUrl\}/);
+  assert.match(s,/const vehicleUrl = `\$\{SITE\}\/vehicles\/\$\{v\.id\}`/);
   assert.doesNotMatch(s,/https:\/\/wa\.me\//);
-  assert.match(s,/no-link post/);
   assert.match(s,/photo_count:exactPhotos.length/);
 });
 test('no paid-advertising create/activate/budget controls are introduced in the agent code paths',()=>{
