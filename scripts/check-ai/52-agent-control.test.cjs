@@ -70,5 +70,5 @@ test('Work proposals stay pending while Supervisor directives activate immediate
   assert.match(s,/agent === 'supervisor' && !on && await enabled\('work'\)/);
   assert.match(s,/export async function updateGuidance/);
   assert.match(s,/export async function escalateGuidance/);
-  assert.match(read('src/lib/ai.ts'),/activeAgentGuidance\('sales'\)/);
+  assert.match(read('src/lib/ai.ts'),/activeAgentGuidance\('sales',\{conversationId\}\)/);
 });

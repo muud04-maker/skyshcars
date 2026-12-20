@@ -14,6 +14,7 @@
 import { db, one, rows } from './db';
 import { ensureCustomerFactsSchema, factsForCustomer, preferencesFromFacts } from './customer-facts';
 import { notesForCustomer } from './staff-notes';
+import { ensureCustomerLocationSchema } from './customer-location';
 
 export type CustomerFilters = {
   q?: string; channel?: string; category?: string; needsReply?: boolean;
@@ -177,7 +178,8 @@ export async function customer360(customerId: number) {
   const id = Number(customerId);
   if (!id) return null;
   await ensureCustomerContextSchema();
-  const customer = await one<any>(`SELECT id,full_name,phone,whatsapp_id,facebook_psid,email,country,preferred_language,notes,assigned_staff,sales_status,follow_up_status,follow_up_at,created_at,updated_at
+  await ensureCustomerLocationSchema();
+  const customer = await one<any>(`SELECT id,full_name,phone,whatsapp_id,facebook_psid,email,country,country_source,country_confidence,preferred_language,notes,assigned_staff,sales_status,follow_up_status,follow_up_at,created_at,updated_at
     FROM customers WHERE id=? LIMIT 1`, [id]);
   if (!customer) return null;
 

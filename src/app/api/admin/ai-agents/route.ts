@@ -1,8 +1,9 @@
 // Owner/admin-only control plane for Supervisor, Work and Sales agent workspaces.
 import { getAdminSession } from '../../../../lib/admin';
-import { ensureAgentControl, controlDashboard, setEnabled, runAgent, createGuidance, reviewGuidance, updateGuidance, escalateGuidance, scanFollowups, approveFollowup, cancelFollowup, sendApprovedFollowup,workCustomerQueue,workCustomerDetail,setCustomerContact,saveCustomerPlan,analyzeWorkCustomer,setWorkPolicy,revokeCoaching,reconcileWorkDelivery,prepareCustomerFollowup,syncCoaching,snapshot,supervisorSafetyCheck,workCustomerMessages,revokeWorkKnowledge,updateWorkKnowledge } from '../../../../lib/agent-control';
+import { ensureAgentControl, controlDashboard, setEnabled, runAgent, createGuidance, reviewGuidance, updateGuidance, escalateGuidance, supersedeGuidance, verifyGuidance, commandTimeline, scanFollowups, approveFollowup, cancelFollowup, sendApprovedFollowup,workCustomerQueue,workCustomerDetail,setCustomerContact,saveCustomerPlan,analyzeWorkCustomer,setWorkPolicy,revokeCoaching,reconcileWorkDelivery,prepareCustomerFollowup,syncCoaching,snapshot,supervisorSafetyCheck,workCustomerMessages,revokeWorkKnowledge,updateWorkKnowledge } from '../../../../lib/agent-control';
 import { homepageHighlightCandidates,setHomepageHighlight } from '../../../../lib/homepage-highlights';
 import { isAgent } from '../../../../lib/agent-control-rules';
+import { one } from '../../../../lib/db';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -17,6 +18,12 @@ export async function GET(req:Request) {
     const q=new URL(req.url).searchParams;
     if(q.get('view')==='queue')return json(await workCustomerQueue(q.get('q')||'',Number(q.get('page')),q.get('filter')||'candidates',q.get('country')||''));
     if(q.get('view')==='highlights')return json(await homepageHighlightCandidates(q.get('q')||'',Number(q.get('page')),Number(q.get('limit')||20),q.get('category')||''));
+    if(q.get('view')==='command'){
+      const id=Number(q.get('id'));if(!Number.isSafeInteger(id)||id<1)return json({error:'Invalid command'},400);
+      const command=await one('SELECT * FROM agent_control_guidance WHERE id=? LIMIT 1',[id]);
+      if(!command)return json({error:'Command not found'},404);
+      return json({command,history:await commandTimeline(id)});
+    }
     if(q.get('view')==='customer_messages'){const id=Number(q.get('id'));if(!Number.isSafeInteger(id)||id<1)return json({error:'Invalid customer'},400);return json(await workCustomerMessages(id,Number(q.get('before'))));}
     if(q.get('view')==='customer'){
       const id=Number(q.get('id'));if(!Number.isSafeInteger(id)||id<1)return json({error:'Invalid customer'},400);
@@ -39,7 +46,7 @@ export async function POST(req: Request) {
     await ensureAgentControl();
     switch (b.action) {
       case 'toggle':
-        if (!isAgent(b.agent) || b.agent==='sales' || typeof b.enabled!=='boolean') throw new Error('Only the two new agents have a global switch here');
+        if (!isAgent(b.agent) || typeof b.enabled!=='boolean') throw new Error('Invalid agent switch');
         await setEnabled(b.agent,b.enabled,actor); break;
       case 'analyze':
         if (!isAgent(b.agent)) throw new Error('Invalid agent');
@@ -48,7 +55,15 @@ export async function POST(req: Request) {
         if (!isAgent(b.target)) throw new Error('Invalid target');
         {
           const source=b.source==='supervisor'?'supervisor':'owner';
-          return json({ok:true,id:await createGuidance(source,b.target,String(b.body||''),source==='supervisor'?'Supervisor AI command issued by administrator':'Human administrator command',actor,true)});
+          const scopeType=b.scope_type==='customer'||b.scope_type==='conversation'?b.scope_type:'global';
+          const executionMode=b.execution_mode==='task'||(source==='supervisor'&&b.target==='work')?'task':'guidance';
+          return json({ok:true,id:await createGuidance(
+            source,b.target,String(b.body||''),source==='supervisor'?'Supervisor AI command issued by administrator':'Human administrator command',
+            actor,true,{scopeType,customerId:Number(b.customer_id||0)||null,conversationId:Number(b.conversation_id||0)||null,
+              messageId:Number(b.message_id||0)||null,reason:String(b.reason||'Human administrator command'),priority:Number(b.priority||80),
+              expiresAt:b.expires_at||null,completionCondition:String(b.completion_condition||''),executionMode,
+              persistent:scopeType==='global'&&executionMode!=='task',kind:executionMode==='task'?'supervisor_task':undefined}
+          )});
         }
       case 'review':
         if (!Number.isSafeInteger(id) || id<1 || !['active','rejected','revoked'].includes(b.status)) throw new Error('Invalid decision');
@@ -59,6 +74,12 @@ export async function POST(req: Request) {
       case 'report_guidance':
         if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid guidance');
         return json({ok:true,id:await escalateGuidance(id,String(b.body||''),actor)});
+      case 'supersede_guidance':
+        if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid guidance');
+        await supersedeGuidance(id,String(b.body||b.reason||'Superseded by higher authority'),actor);break;
+      case 'verify_guidance':
+        if(!Number.isSafeInteger(id)||id<1)throw new Error('Invalid guidance');
+        await verifyGuidance(id,String(b.body||b.result||'Verified by administrator'),actor);break;
       case 'contact_state':
         if (!Number.isSafeInteger(id)||id<1||!['active','paused','excluded'].includes(b.state))throw new Error('Invalid customer control');
         await setCustomerContact(id,b.state,actor);break;

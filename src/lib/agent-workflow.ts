@@ -12,6 +12,7 @@ export type WorkflowStatus = 'sales_submitted' | 'work_review' | 'supervisor_rev
 export type WorkflowJob = {
   id: number;
   customer_id: number | null;
+  conversation_id: number | null;
   title: string;
   question: string;
   source_agent: string;
@@ -42,6 +43,7 @@ export function ensureAgentWorkflowSchema() {
     await db().execute(`CREATE TABLE IF NOT EXISTS agent_workflow_jobs (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
       customer_id BIGINT UNSIGNED NULL,
+      conversation_id BIGINT UNSIGNED NULL,
       title VARCHAR(255) NOT NULL,
       question TEXT NULL,
       source_agent VARCHAR(30) NOT NULL,
@@ -68,6 +70,8 @@ export function ensureAgentWorkflowSchema() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
     try { await db().execute('ALTER TABLE agent_workflow_jobs ADD COLUMN supervisor_target VARCHAR(20) NULL AFTER supervisor_directive'); }
     catch(e:any){ if(e?.code!=='ER_DUP_FIELDNAME') throw e; }
+    try { await db().execute('ALTER TABLE agent_workflow_jobs ADD COLUMN conversation_id BIGINT UNSIGNED NULL AFTER customer_id'); }
+    catch(e:any){ if(e?.code!=='ER_DUP_FIELDNAME') throw e; }
     await db().execute(`CREATE TABLE IF NOT EXISTS agent_workflow_events (
       id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
       job_id BIGINT UNSIGNED NOT NULL,
@@ -86,9 +90,9 @@ export function ensureAgentWorkflowSchema() {
 export async function createWorkflowJob(input: Partial<WorkflowJob> & { title: string; source_agent: string }) {
   await ensureAgentWorkflowSchema();
   const [result]: any = await db().execute(`INSERT INTO agent_workflow_jobs
-    (customer_id,title,question,source_agent,status,priority,sales_report,sales_action,sales_directive,created_by)
-    VALUES(?,?,?,?,?,?,?,?,?,?)`,
-    [input.customer_id || null, String(input.title || 'Agent task').slice(0, 255), String(input.question || '').slice(0, 2000),
+    (customer_id,conversation_id,title,question,source_agent,status,priority,sales_report,sales_action,sales_directive,created_by)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+    [input.customer_id || null, input.conversation_id || null, String(input.title || 'Agent task').slice(0, 255), String(input.question || '').slice(0, 2000),
       input.source_agent, input.status || 'sales_submitted', Math.max(0, Math.min(100, Number(input.priority) || 50)),
       input.sales_report || null, input.sales_action || null, input.sales_directive || null, input.created_by || null]);
   const id = Number(result.insertId);
@@ -99,7 +103,7 @@ export async function createWorkflowJob(input: Partial<WorkflowJob> & { title: s
 export async function workflowJob(id: number) {
   await ensureAgentWorkflowSchema();
   const row = await one<any>('SELECT * FROM agent_workflow_jobs WHERE id=? LIMIT 1', [Number(id)]);
-  return row ? { ...row, id: Number(row.id), customer_id: row.customer_id ? Number(row.customer_id) : null } as WorkflowJob : null;
+  return row ? { ...row, id: Number(row.id), customer_id: row.customer_id ? Number(row.customer_id) : null, conversation_id: row.conversation_id ? Number(row.conversation_id) : null } as WorkflowJob : null;
 }
 
 export async function workflowJobs(opts: { status?: string; limit?: number; customerId?: number } = {}) {
@@ -113,7 +117,7 @@ export async function workflowJobs(opts: { status?: string; limit?: number; cust
   if (opts.customerId) { where.push('customer_id=?'); args.push(Number(opts.customerId)); }
   return (await rows<any>(`SELECT * FROM agent_workflow_jobs ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
     ORDER BY priority DESC,id DESC LIMIT ${limit}`, args)).map(row => ({
-      ...row, id: Number(row.id), customer_id: row.customer_id ? Number(row.customer_id) : null,
+      ...row, id: Number(row.id), customer_id: row.customer_id ? Number(row.customer_id) : null, conversation_id: row.conversation_id ? Number(row.conversation_id) : null,
     })) as WorkflowJob[];
 }
 
@@ -153,12 +157,16 @@ export function workDirectiveAllowed(value: unknown) {
 export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sales' | 'work' | 'supervisor') {
   const facts = await import('./agent-control').then(m => m.snapshot())
     .catch(() => ({ collectedAt: new Date().toISOString(), metrics: {}, stockIssues: [], errorTypes: [], source: 'unavailable' }));
-  const [qualifications, inventoryIssues, policy] = await Promise.all([
+  const [qualifications, inventoryIssues, policy, activeCommands] = await Promise.all([
     rows<any>(`SELECT customer_id,score,band,label,wants_to_buy,do_not_contact,summary,history_count
       FROM customer_qualifications ORDER BY score DESC LIMIT ${perspective === 'sales' ? 12 : perspective === 'work' ? 20 : 10}`).catch(() => []),
     rows<any>(`SELECT COUNT(*) missing_photo FROM vehicles v WHERE v.status='available'
       AND NOT EXISTS(SELECT 1 FROM vehicle_media m WHERE m.vehicle_id=v.id AND m.media_type='image' AND m.review_status='approved')`).catch(() => []),
     one<any>('SELECT auto_coaching,auto_dispatch,auto_approve_high,supervisor_hold FROM agent_work_policy WHERE id=1').catch(() => null),
+    rows<any>(`SELECT id,source,target,authority_level,scope_type,customer_id,conversation_id,body,reason,priority,status,applied_at,verification_result
+      FROM agent_control_guidance WHERE status='active' AND (expires_at IS NULL OR expires_at>NOW())
+        ${job?.customer_id?'AND (scope_type=\'global\' OR (scope_type=\'customer\' AND customer_id=?) OR (scope_type=\'conversation\' AND conversation_id IN (SELECT id FROM conversations WHERE customer_id=?)))':''}
+      ORDER BY priority DESC,id DESC LIMIT 20`,job?.customer_id?[job.customer_id,job.customer_id]:[]).catch(() => []),
   ]);
   let customer: any = null, messages: any[] = [], qualification: any = null;
   if (job?.customer_id) {
@@ -178,7 +186,7 @@ export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sa
   }
   return {
     job: job ? {
-      id: job.id, title: job.title, question: job.question, status: job.status, priority: job.priority,
+      id: job.id, conversation_id: job.conversation_id, title: job.title, question: job.question, status: job.status, priority: job.priority,
       sales_report: job.sales_report, sales_action: job.sales_action, sales_directive: job.sales_directive,
       work_decision: job.work_decision, work_report: job.work_report, work_directive: job.work_directive,
       supervisor_decision: job.supervisor_decision, supervisor_report: job.supervisor_report,
@@ -194,5 +202,6 @@ export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sa
     },
     priority_customers: qualifications.map(q => ({ ...q, customer_id: Number(q.customer_id), score: Number(q.score), history_count: Number(q.history_count) })),
     customer, qualification, conversation_history: messages,
+    active_commands: activeCommands.map(c=>({ ...c,id:Number(c.id),customer_id:c.customer_id==null?null:Number(c.customer_id),conversation_id:c.conversation_id==null?null:Number(c.conversation_id),priority:Number(c.priority||50) })),
   };
 }

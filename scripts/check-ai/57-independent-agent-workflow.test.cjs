@@ -40,7 +40,7 @@ test('Work may activate only internal Sales guidance and cannot bypass consent, 
   const s=read('src/lib/agent-control.ts');
   assert.match(s,/source === 'work' && target === 'sales'/);
   assert.match(s,/const activateWorkSales=agent==='work'&&item\.target==='sales'/);
-  assert.match(read('src/app/api/admin/ai-agents/route.ts'),/createGuidance\(source,b\.target/);
+  assert.match(read('src/app/api/admin/ai-agents/route.ts'),/createGuidance\(\s*source,b\.target/);
 });
 
 test('Sales, Work, Supervisor and Human are separate modules, prompts and protected commands',()=>{
@@ -80,13 +80,15 @@ test('candidate preparation scores full history and only Supervisor rules may au
   assert.match(customers,/What they want/);
 });
 
-test('public website visitors can send messages, receive Sales AI replies and are linked by phone history',()=>{
+test('public website visitors can send messages and receive Sales AI replies without unverified history linking',()=>{
   const chat=read('src/lib/website-chat.ts');
   const route=read('src/app/api/chat/website/route.ts');
   const widget=read('src/components/WebsiteChat.tsx');
   const layout=read('src/app/layout.tsx');
   assert.match(chat,/website_chat_sessions/);
-  assert.match(chat,/matched/);
+  assert.match(chat,/not proof[\s\S]{0,20}of identity/);
+  assert.doesNotMatch(chat,/matched\?\.id/);
+  assert.doesNotMatch(chat,/WHERE[^\n]*whatsapp_id[^\n]*=\?/);
   assert.match(chat,/countryForRequest/);
   assert.match(chat,/qualifyOneCustomer/);
   assert.match(chat,/websiteChatReply/);

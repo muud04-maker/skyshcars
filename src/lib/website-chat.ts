@@ -1,7 +1,7 @@
 /*
-  Public website messaging. Creates or reuses a single customer/conversation thread, links a
-  returning visitor to an existing customer when their phone matches, stores the message in the
-  same messages table as WhatsApp, and lets the existing Sales AI reply through the same engine.
+  Public website messaging. Creates or reuses a single anonymous customer/conversation thread,
+  stores the phone only as contact/country evidence (never as identity proof), stores the message
+  in the same messages table as WhatsApp, and lets the existing Sales AI reply through the same engine.
 */
 import { createHash } from 'crypto';
 import { db, one, rows } from './db';
@@ -71,21 +71,11 @@ export async function websiteChatInbound(req: Request, input: any) {
   const hash = tokenHash(token);
   let session = await one<any>('SELECT * FROM website_chat_sessions WHERE visitor_hash=? LIMIT 1', [hash]);
   const normalizedPhone = phone ? `+${phone}` : '';
-  const matched = phone
-    ? await one<any>(`SELECT id,full_name,phone,whatsapp_id,country,country_source FROM customers
-        WHERE REPLACE(REPLACE(REPLACE(COALESCE(phone,''),'+',''),' ',''),'-','')=?
-           OR REPLACE(REPLACE(COALESCE(whatsapp_id,''),'+',''),' ','')=? LIMIT 1`, [phone, phone]).catch(() => null)
-    : null;
   const country = await resolveWebsiteCountry(req, phone);
-  let customerId = matched?.id ? Number(matched.id) : session?.customer_id ? Number(session.customer_id) : 0;
-
-  if (matched?.id) {
-    await db().execute(`UPDATE customers SET full_name=COALESCE(NULLIF(full_name,''),?),phone=COALESCE(NULLIF(phone,''),?),
-      country=CASE WHEN TRIM(COALESCE(country,''))='' OR country='Unknown' THEN ? ELSE country END,
-      country_source=CASE WHEN country_source IS NULL OR country_source IN ('','unresolved') THEN ? ELSE country_source END,
-      country_confidence=CASE WHEN country_source IS NULL OR country_source IN ('','unresolved') THEN ? ELSE country_confidence END
-      WHERE id=?`, [name || null, normalizedPhone || null, country.country, country.source, country.confidence, customerId]).catch(() => null);
-  } else if (!customerId) {
+  let customerId = session?.customer_id ? Number(session.customer_id) : 0;
+  // A phone typed into an anonymous website form is contact data and country evidence, not proof
+  // of identity. Never merge the visitor into another customer's WhatsApp/Messenger history.
+  if (!customerId) {
     const [created]: any = await db().execute(`INSERT INTO customers(full_name,phone,country,country_source,country_confidence)
       VALUES(?,?,?,?,?)`, [name || null, normalizedPhone || null, country.country, country.source, country.confidence]);
     customerId = Number(created.insertId);
@@ -105,18 +95,12 @@ export async function websiteChatInbound(req: Request, input: any) {
         "INSERT INTO conversations(customer_id,channel,external_user_id,mode,last_message_at) VALUES(?,?,?,?,NOW())",
         [customerId, 'website', externalId, 'ai']);
       conversation = { id: created.insertId };
-    } else if (matched?.id && Number(conversation.customer_id) !== customerId) {
-      await db().execute('UPDATE conversations SET customer_id=? WHERE id=?', [customerId, conversation.id]);
     }
     await db().execute(`INSERT INTO website_chat_sessions(visitor_hash,customer_id,conversation_id,country,country_source)
       VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE customer_id=VALUES(customer_id),conversation_id=VALUES(conversation_id),
       country=VALUES(country),country_source=VALUES(country_source)`,
       [hash, customerId, conversation.id, country.country, country.source]);
     session = await one<any>('SELECT * FROM website_chat_sessions WHERE visitor_hash=? LIMIT 1', [hash]);
-  } else if (matched?.id && Number(session.customer_id) !== customerId) {
-    await db().execute('UPDATE conversations SET customer_id=? WHERE id=?', [customerId, session.conversation_id]);
-    await db().execute('UPDATE website_chat_sessions SET customer_id=? WHERE visitor_hash=?', [customerId, hash]);
-    session.customer_id = customerId;
   }
 
   const conversationId = Number(session.conversation_id);
@@ -129,6 +113,7 @@ export async function websiteChatInbound(req: Request, input: any) {
   await db().execute('UPDATE website_chat_sessions SET customer_id=?,last_seen=NOW() WHERE visitor_hash=?', [customerId, hash]);
   await saveCustomerCountry(customerId, country).catch(() => null);
   await qualifyOneCustomer(customerId).catch(() => null);
+  await import('./agent-control').then(m=>m.onCustomerNewMessage(customerId,conversationId)).catch(() => null);
   return { conversationId, customerId, country: country.country, message: stored };
 }
 

@@ -556,12 +556,14 @@ export async function salesReply(text: string, conversationId?: number, photoPla
   });
   const recent = pack.recent.length ? pack.recent : past.slice(-CONTEXT_LIMIT);
   const transcript = transcriptLines(recent, CONTEXT_LIMIT).join('\n');
-  const agentGuidance = await import('./agent-control').then(m=>m.activeAgentGuidance('sales')).catch(()=>[]);
+  const agentControlModule = await import('./agent-control').catch(()=>null);
+  const agentGuidance = await agentControlModule?.activeAgentGuidance('sales',{conversationId}).catch(()=>[]) || [];
+  const appliedGuidanceIds = agentGuidance.map((item:any)=>Number(item.id)).filter((id:number)=>Number.isSafeInteger(id)&&id>0);
   const workCustomerPlan = conversationId ? await import('./agent-control').then(m=>m.customerWorkGuidance(Number(conversationId))).catch(()=>'') : '';
   const partnerNote = await import('./partners').then(m=>m.partnerContextForSales(`${text} ${pack.prefsLine} ${transcript.slice(-1200)}`)).catch(()=>'');
   const contextNote = [
     workCustomerPlan ? 'ADMINISTRATOR-REVIEWED CUSTOMER-SPECIFIC HANDLING PLAN (advisory, not a source of facts; apply only to this customer): '+workCustomerPlan : '',
-    agentGuidance.length ? 'AGENT GUIDANCE (human-approved or verified automatic coaching; authority: human administrator, Supervisor, Work Agent, Sales; advisory and never override verified facts or business/safety rules): '+JSON.stringify(agentGuidance) : '',
+    agentGuidance.length ? 'ACTIVE AGENT COMMANDS (ordered by authority: human administrator > Supervisor > Work > Sales; customer-specific commands apply only to this customer). Follow these operating instructions unless they would conflict with verified facts, consent, payment or safety rules: '+JSON.stringify(agentGuidance) : '',
     partnerNote,
     String(opts.note || '').trim(),
     humanRepliesNote(pack.humanReplies).trim(),
@@ -580,6 +582,9 @@ export async function salesReply(text: string, conversationId?: number, photoPla
       { model: MODEL, thinking: { type: 'disabled' }, temperature: 0.2, max_tokens: 650, messages },
       { headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 25000 });
     const answer = r.data.choices?.[0]?.message?.content?.trim() || null;
+    if (conversationId && answer && appliedGuidanceIds.length) {
+      await agentControlModule?.markGuidanceApplied(appliedGuidanceIds, conversationId, answer).catch(()=>null);
+    }
     if (conversationId) { try { await refreshCustomerMemory(conversationId); } catch {} }
     return answer || deterministicFallback(text,facts,past,photoPlan,opts.staffAnswer);
   }catch(e){

@@ -46,15 +46,17 @@ export async function inbound(channel: Channel, externalId: string, text: string
     [c.id, externalMessageId || null, 'customer', 'inbound', opts.type || 'text', text, opts.mediaRef || null]);
   if (c.customer_id) await resolveCustomerCountry(Number(c.customer_id)).catch(() => null);
   if (c.customer_id) await qualifyOneCustomer(Number(c.customer_id)).catch(() => null);
+  if (c.customer_id) await import('./agent-control').then(m=>m.onCustomerNewMessage(Number(c.customer_id),Number(c.id))).catch(()=>null);
   return c;
 }
 
 export async function outbound(conversationId: number, sender: 'ai' | 'human' | 'system', text: string, model?: string, opts: { externalId?: string | null; status?: string | null; type?: MsgType; mediaUrl?: string | null; error?: string | null } = {}) {
   text = redactSensitiveText(text);
-  await db().execute(
+  const [inserted]: any = await db().execute(
     'INSERT INTO messages(conversation_id,external_message_id,sender,direction,message_type,body,media_url,ai_model,delivery_status,delivery_error) VALUES(?,?,?,?,?,?,?,?,?,?)',
     [conversationId, opts.externalId || null, sender, 'outbound', opts.type || 'text', text, opts.mediaUrl || null, model || null, opts.status || (opts.externalId ? 'sent' : null), opts.error ? String(opts.error).slice(0, 500) : null]);
   await db().execute('UPDATE conversations SET last_message_at=NOW() WHERE id=?', [conversationId]);
+  return Number(inserted?.insertId || 0) || null;
 }
 
 /** Recent history for the same customer across all of their conversations, oldest first.

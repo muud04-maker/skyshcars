@@ -1,0 +1,141 @@
+/*
+  Pure event classification rules for autonomous supervision.
+  Normal replies are ignored. Only significant failures, repeats, staff corrections and verified
+  contradictions create inspection work, keeping routine customer replies fast and inexpensive.
+*/
+
+export type AgentAuthority = 'sales' | 'work' | 'supervisor' | 'human_administrator';
+export type SupervisionIssue =
+  | 'repeated_answer'
+  | 'reply_failure'
+  | 'unresolved_customer_question'
+  | 'incorrect_vehicle_information'
+  | 'missed_sales_opportunity'
+  | 'unexpected_agent_failure';
+
+export type SupervisionSignal = {
+  issue: SupervisionIssue;
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  priority: number;
+  immediateCorrection: boolean;
+  requiresAiReview: boolean;
+  summary: string;
+};
+
+const AUTHORITY_RANK: Record<AgentAuthority, number> = {
+  sales: 1, work: 2, supervisor: 3, human_administrator: 4,
+};
+
+export function authorityRank(value: unknown) {
+  return AUTHORITY_RANK[String(value || 'sales') as AgentAuthority] || 0;
+}
+
+export function canOverrideAuthority(incoming: unknown, current: unknown) {
+  return authorityRank(incoming) >= authorityRank(current);
+}
+
+function parseDetails(details: unknown): any {
+  if (details && typeof details === 'object') return details;
+  try { return JSON.parse(String(details || '{}')); } catch { return {}; }
+}
+
+/** Deterministically decide whether one recorded event deserves autonomous supervision. */
+export function classifyAgentEvent(eventType: unknown, status: unknown, details?: unknown): SupervisionSignal | null {
+  const type = String(eventType || '').toLowerCase();
+  const state = String(status || '').toLowerCase();
+  const data = parseDetails(details);
+
+  if (type === 'reply_repeat_guarded' || type === 'repeated_reply' || data.reason === 'repeated_answer') {
+    return {
+      issue: 'repeated_answer', severity: 'high', priority: 88, immediateCorrection: true, requiresAiReview: false,
+      summary: 'Sales AI repeated an already-sent answer; a customer-specific Work correction is required.',
+    };
+  }
+  if (
+    ['price_mismatch', 'vehicle_info_mismatch', 'incorrect_vehicle_information'].includes(type)
+    || data.issue === 'price_mismatch'
+    || data.issue === 'vehicle_info_mismatch'
+  ) {
+    return {
+      issue: 'incorrect_vehicle_information', severity: 'critical', priority: 98, immediateCorrection: true, requiresAiReview: true,
+      summary: 'A Sales AI reply may contradict verified vehicle price or specification data.',
+    };
+  }
+  if (state === 'failed' && ['reply', 'ai_reply', 'work_agent', 'supervisor'].includes(type)) {
+    return {
+      issue: 'reply_failure', severity: 'high', priority: 90, immediateCorrection: type === 'reply', requiresAiReview: true,
+      summary: 'An AI reply or supervision action failed and needs verification.',
+    };
+  }
+  if (type === 'staff_flag' || state === 'needs_staff' || type === 'staff_correction') {
+    return {
+      issue: 'unresolved_customer_question', severity: 'medium', priority: 74, immediateCorrection: false, requiresAiReview: true,
+      summary: 'A customer conversation was flagged for staff or corrected by staff.',
+    };
+  }
+  if (type === 'missed_sales_opportunity' || data.missed_opportunity === true) {
+    return {
+      issue: 'missed_sales_opportunity', severity: 'high', priority: 84, immediateCorrection: false, requiresAiReview: true,
+      summary: 'A high-intent customer interaction may have missed a buying opportunity.',
+    };
+  }
+  if (type === 'agent_failure' || (type.endsWith('_failed') && state !== 'ok')) {
+    return {
+      issue: 'unexpected_agent_failure', severity: 'high', priority: 86, immediateCorrection: false, requiresAiReview: true,
+      summary: 'An agent execution failed and requires Work or Supervisor verification.',
+    };
+  }
+  return null;
+}
+
+/**
+ * Deterministic check for a clear stock-number price contradiction in a generated reply.
+ * It only fires when the same reply names the exact stock and a different USD amount.
+ */
+export function detectStockPriceContradiction(
+  reply: unknown,
+  vehicle: { stock_no?: unknown; price_usd?: unknown; brand?: unknown; model?: unknown } | null,
+) {
+  if (!vehicle || !vehicle.stock_no || !(Number(vehicle.price_usd) > 0)) return null;
+  const text = String(reply || '');
+  const stock = String(vehicle.stock_no);
+  if (!stock || !new RegExp(stock.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(text)) return null;
+  const amounts = [...text.matchAll(/\$\s*([0-9][0-9,]*(?:\.\d{1,2})?)/g)]
+    .map(match => Number(String(match[1]).replace(/,/g, ''))).filter(Number.isFinite);
+  if (!amounts.length) return null;
+  const expected = Number(vehicle.price_usd);
+  if (amounts.some(value => Math.abs(value - expected) >= 1)) {
+    return {
+      stock_no: stock,
+      expected_price_usd: expected,
+      mentioned_prices: amounts.slice(0, 5),
+      vehicle: [vehicle.brand, vehicle.model].filter(Boolean).join(' '),
+    };
+  }
+  return null;
+}
+
+export function customerCorrectionForSignal(signal: SupervisionSignal, event: {
+  event_id?: number; conversation_id?: number; customer_id?: number; details?: any;
+}) {
+  const data = parseDetails(event.details);
+  if (signal.issue === 'repeated_answer') {
+    return {
+      body: 'For this customer only: do not repeat the previous answer. Read the latest unanswered question and continue with one new, useful step. If the facts are missing, say what is missing and ask one concise clarifying question.',
+      reason: 'Sales AI reply repeated the previous answer.',
+      completion: 'Completed after the next customer-relevant Sales AI reply is sent and verified.',
+      expiresHours: 24,
+    };
+  }
+  if (signal.issue === 'incorrect_vehicle_information') {
+    const stock = data.stock_no || data.vehicle?.stock_no;
+    const expected = data.expected_price_usd || data.vehicle?.price_usd;
+    return {
+      body: `For this customer only: correct the previous vehicle statement${stock ? ` for stock ${stock}` : ''}. Use only the current verified database price, status and specification${expected ? `; the verified price is $${Number(expected).toLocaleString('en-US')}` : ''}. Do not repeat the incorrect value and do not guess any missing field.`,
+      reason: 'A possible price or vehicle-information contradiction was recorded.',
+      completion: 'Completed after Sales AI uses verified vehicle data in the next relevant reply.',
+      expiresHours: 12,
+    };
+  }
+  return null;
+}

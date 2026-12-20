@@ -15,6 +15,7 @@ import { runEngine, type EngineDeps, type EngineResult, type Trigger } from './a
 import { claimWelcome, releaseWelcome, welcomeAlreadySent, welcomeConfig } from './welcome';
 import { composeReply } from './sales-compose';
 import { sendPlannedPhotos } from './whatsapp-photos';
+import { detectStockPriceContradiction } from './automatic-supervision-rules';
 
 export type { EngineResult, Trigger };
 const STALE_HOURS = 24; // WhatsApp customer-service window
@@ -82,7 +83,20 @@ const deps: EngineDeps = {
     const { sendMessenger } = await import('./facebook');
     return sendMessenger(conv.external_user_id, text);
   },
-  storeOutbound: (id, text, o) => outbound(id, 'ai', text, o.model || undefined, { externalId: o.externalId || null, status: o.status || null, error: o.error || null }),
+  storeOutbound: async (id, text, o) => {
+    const messageId=await outbound(id, 'ai', text, o.model || undefined, { externalId: o.externalId || null, status: o.status || null, error: o.error || null });
+    if(o.status!=='failed'){
+      await import('./agent-control').then(m=>m.verifyAppliedGuidance(id,messageId,text)).catch(()=>0);
+      try{
+        const vehicle=await one<any>(`SELECT v.stock_no,v.price_usd,v.brand,v.model
+          FROM conversations c JOIN conversation_state s ON s.conversation_id=c.id JOIN vehicles v ON v.id=s.current_vehicle_id
+          WHERE c.id=? LIMIT 1`,[id]);
+        const mismatch=detectStockPriceContradiction(text,vehicle);
+        if(mismatch)await agentEvent(id,null,'price_mismatch','failed',mismatch);
+      }catch{}
+    }
+    return messageId;
+  },
   sendPhotos: async (conv, id, plan) => {
     if (conv.channel === 'whatsapp') await sendPlannedPhotos(conv.external_user_id, id, plan);
     if (conv.channel === 'website' && plan?.status === 'sending' && plan.images?.length) {
@@ -102,7 +116,9 @@ const deps: EngineDeps = {
 };
 
 /** Produce and send at most one reply for the unanswered customer burst of this chat. */
-export function runReplyEngine(conversationId: number, opts: { trigger: Trigger; force?: boolean } = { trigger: 'webhook' }): Promise<EngineResult> {
+export async function runReplyEngine(conversationId: number, opts: { trigger: Trigger; force?: boolean } = { trigger: 'webhook' }): Promise<EngineResult> {
+  const setting=await one<any>("SELECT enabled FROM agent_control_settings WHERE agent='sales' LIMIT 1").catch(()=>null);
+  if(setting&&Number(setting.enabled)!==1)return { status:'skipped', reason:'agent_disabled' };
   return runEngine(deps, conversationId, opts);
 }
 

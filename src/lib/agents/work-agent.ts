@@ -2,6 +2,33 @@ import { callAgentJson } from './model';
 import {
   createWorkflowJob, updateWorkflowJob, workflowEvidence, workflowEvent, workflowJob, workDirectiveAllowed,
 } from '../agent-workflow';
+import { rows, one } from '../db';
+
+/**
+ * Synchronize only deterministic, human-entered verified partner coverage into the existing
+ * versioned approved-knowledge mechanism. No model output is promoted as business knowledge.
+ */
+export async function syncVerifiedPartnerKnowledge(actor: string) {
+  const partners = await rows<any>(`SELECT name,company,partner_type,country,service_countries,categories,brands,customer_summary
+    FROM skycars_partners WHERE active=1 AND TRIM(COALESCE(customer_summary,''))<>'' ORDER BY country,name LIMIT 100`).catch(() => []);
+  if (!partners.length) return { updated: false, reason: 'No verified partner summaries' };
+  const content = 'Verified partner coverage recorded by the Sky Cars administrator. Use only for matching country, category and service coverage; do not reveal private contact details or promise unverified availability:\n' +
+    partners.map(p => `- ${[p.company || p.name, p.partner_type, p.country, p.service_countries ? `serves ${p.service_countries}` : '', p.categories ? `categories ${p.categories}` : '', p.brands ? `brands ${p.brands}` : '', p.customer_summary].filter(Boolean).join(' | ')}`).join('\n');
+  const knowledge = await import('../knowledge');
+  await knowledge.ensureAiKnowledgeSchema();
+  const existing = await one<any>("SELECT id,content FROM ai_knowledge WHERE source='work_verified_partner_sync' AND active=1 ORDER BY id DESC LIMIT 1");
+  if (existing && String(existing.content || '').trim() === content.trim()) return { updated: false, id: Number(existing.id) };
+  if (existing) {
+    const updated = await knowledge.updateInstruction(Number(existing.id), {
+      title: 'Verified partner coverage', content, scope: 'shipping', priority: 7,
+    }, actor, true);
+    return { updated: true, id: Number(updated.id), version: Number(updated.version) };
+  }
+  const created = await knowledge.createInstruction({
+    title: 'Verified partner coverage', content, scope: 'shipping', priority: 7,
+  }, actor, true);
+  return { updated: true, id: Number(created.id), version: Number(created.version) };
+}
 
 export const WORK_SYSTEM = `You are Work Agent AI, Sky Cars' independent operations manager and direct manager of Sales AI under Supervisor AI.
 You receive Sales AI's presentation and independently challenge it using inventory, customer history, consent, templates, staffing and operational evidence. Do not assume Sales is correct.
@@ -16,6 +43,7 @@ Return JSON only:
 export async function runWorkAgent(input: { jobId?: number; question?: string; actor: string }) {
   const { enabled } = await import('../agent-control');
   if (!await enabled('work')) throw new Error('Enable Work Agent AI first');
+  const verifiedKnowledgeSync=await syncVerifiedPartnerKnowledge(input.actor).catch(()=>({updated:false}));
   let job = input.jobId ? await workflowJob(Number(input.jobId)) : null;
   if (!job) {
     const id = await createWorkflowJob({
@@ -55,7 +83,19 @@ export async function runWorkAgent(input: { jobId?: number; question?: string; a
       let guidanceId: number | null = null;
       try {
         const { createGuidance } = await import('../agent-control');
-        guidanceId = await createGuidance('work', 'sales', directive, evidence || report, input.actor, true);
+        guidanceId = await createGuidance('work', 'sales', directive, evidence || report, input.actor, true, {
+          scopeType: job.customer_id ? 'customer' : 'global',
+          customerId: job.customer_id,
+          conversationId: job.conversation_id,
+          reason: `Work decision: ${report}`.slice(0, 2000),
+          priority: job.priority,
+          expiresAt: job.customer_id ? new Date(Date.now() + 7 * 86400000) : null,
+          completionCondition: job.customer_id
+            ? 'Completed after Sales AI applies this customer-specific instruction and the next relevant reply is verified.'
+            : 'Persistent Sales AI operating instruction; verified after successful replies.',
+          persistent: !job.customer_id,
+          kind: job.customer_id ? 'customer_correction' : 'work_command',
+        });
       } catch (e: any) {
         const escalation = `Work approval could not be executed: ${String(e?.message || e).slice(0, 300)}`;
         await updateWorkflowJob(job.id, {
@@ -71,7 +111,7 @@ export async function runWorkAgent(input: { jobId?: number; question?: string; a
       });
       await workflowEvent(job.id, 'work', 'execute_sales_command', 'completed',
         `${guidanceId ? `Sales guidance #${guidanceId}: ` : ''}${directive}`, input.actor);
-      return { jobId: job.id, decision: requested, executed: true, status: 'completed', guidanceId, report, directive };
+  return { jobId: job.id, decision: requested, executed: true, status: 'completed', guidanceId, report, directive, verifiedKnowledgeSync };
     }
     const escalation = `Work approved conditionally but did not execute: ${blocked}`;
     await updateWorkflowJob(job.id, {

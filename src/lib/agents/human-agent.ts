@@ -68,7 +68,13 @@ export async function resolveHumanTask(input: {
     if (!directive || blocked) throw new Error(blocked || 'Add a safe internal directive before approving');
     const target = input.target === 'work' ? 'work' : job.supervisor_target === 'work' ? 'work' : 'sales';
     const { createGuidance } = await import('../agent-control');
-    guidanceId = await createGuidance('owner', target, directive, `Human decision: ${note}`, input.actor, true);
+    guidanceId = await createGuidance('owner', target, directive, `Human decision: ${note}`, input.actor, true, {
+      scopeType:job.customer_id?'customer':'global',customerId:job.customer_id,conversationId:job.conversation_id,
+      reason:note,priority:95,expiresAt:job.customer_id?new Date(Date.now()+7*86400000):null,
+      completionCondition:target==='work'?'Work must execute this Human task and record the result.':'Sales AI must apply this Human instruction in a verified reply.',
+      executionMode:target==='work'?'task':'guidance',persistent:!job.customer_id&&target!=='work',
+      kind:target==='work'?'human_task':'human_command',
+    });
   }
   const status = input.decision === 'reject' ? 'rejected' : 'completed';
   await updateWorkflowJob(job.id, {

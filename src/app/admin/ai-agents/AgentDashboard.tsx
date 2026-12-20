@@ -44,6 +44,20 @@ const LABELS: Record<string, string> = {
   followupsAccepted: 'Accepted by Meta', followupsAttention: 'Delivery needs attention',
 };
 
+const PERFORMANCE_LABELS: Record<string, string> = {
+  replyVolume7d: 'Replies - 7 days', replyFailures7d: 'Reply failures - 7 days', repeatedReplies7d: 'Repeated replies - 7 days',
+  humanTakeovers: 'Human takeovers', engagements7d: 'Customer engagements - 7 days',
+  correctiveCommandsReceived: 'Corrective commands received', commandsApplied: 'Commands applied',
+  customersAnalyzed: 'Customers analyzed', salesMistakesDetected: 'Sales mistakes detected',
+  correctionsIssued: 'Corrections issued', correctionsVerified: 'Corrections verified',
+  highPriorityCustomers: 'High-priority customers', candidatesPrepared: 'Candidates prepared',
+  escalationsToSupervisor: 'Escalations to Supervisor', reviews: 'Agent reviews completed',
+  commandsIssued: 'Commands issued', incorrectDecisionsPrevented: 'Incorrect decisions prevented',
+  workCorrections: 'Work Agent corrections', humanApprovalRequests: 'Human approval requests',
+  successfulInterventions: 'Successful interventions', unsuccessfulInterventions: 'Failed interventions',
+  repeatedFailuresDetected: 'Repeated failures detected',
+};
+
 const COMMAND_KINDS: Record<string, string> = {
   owner_command: 'Administrator command',
   supervisor_directive: 'Supervisor direct command - active immediately',
@@ -56,6 +70,7 @@ const COMMAND_KINDS: Record<string, string> = {
 };
 
 const roleName = (agent: string) => agent === 'owner' ? 'Human Admin' : ROLES[agent as Role]?.name || 'Administrator';
+const readableAuthority = (value: string) => String(value || 'work').replaceAll('_', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
 const pretty = (value: any) => value === null || value === undefined ? 'Unavailable' : Number(value).toLocaleString();
 const stamp = (value: string) => value ? new Date(value).toLocaleString() : 'Not recorded';
 
@@ -67,6 +82,9 @@ export default function AgentDashboard({ view }: { view: Role }) {
   const [question, setQuestion] = useState('');
   const [command, setCommand] = useState('');
   const [target, setTarget] = useState<Role>(view);
+  const [scopeType, setScopeType] = useState<'global' | 'customer' | 'conversation'>('global');
+  const [scopeCustomerId, setScopeCustomerId] = useState('');
+  const [scopeConversationId, setScopeConversationId] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editBody, setEditBody] = useState('');
 
@@ -101,7 +119,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
       else if (action === 'report_guidance') setNotice(`Report #${result.id} sent to the higher authority.`);
       else if (action === 'update_knowledge_link') setNotice(`Verified knowledge updated to version ${result.version} and active.`);
       else setNotice('Action completed.');
-      if (action === 'command') setCommand('');
+      if (action === 'command') { setCommand(''); setScopeCustomerId(''); setScopeConversationId(''); }
       if (action === 'update_guidance') { setEditingId(null); setEditBody(''); }
     } catch (e: any) {
       setError(e.message || 'Action failed');
@@ -117,6 +135,16 @@ export default function AgentDashboard({ view }: { view: Role }) {
     if (!note?.trim()) return;
     await act('report_guidance', { id: item.id, body: note.trim() });
   }
+  async function verifyCommand(item: any) {
+    const result = window.prompt(`What verified execution result should be recorded for command #${item.id}?`, item.verification_result || 'Reply sent and verified in the conversation.');
+    if (!result?.trim()) return;
+    await act('verify_guidance', { id: item.id, body: result.trim() });
+  }
+  async function supersedeCommand(item: any) {
+    const reason = window.prompt(`Why is command #${item.id} being superseded?`, 'Superseded by a newer higher-authority instruction.');
+    if (!reason?.trim()) return;
+    await act('supersede_guidance', { id: item.id, body: reason.trim() });
+  }
 
   const metric = data?.facts?.metrics || {};
   const isActive = (role: Role) => Boolean(Number(data?.settings?.find((item: any) => item.agent === role)?.enabled));
@@ -125,6 +153,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
   const guidance = (data?.guidance || []).filter((item: any) => view === 'supervisor' || item.target === view || item.source === view);
   const pending = guidance.filter((item: any) => item.status === 'pending');
   const countries = data?.customerCountries || [];
+  const performance = data?.performance?.[view] || {};
   const cards = view === 'work'
     ? ['availableVehicles', 'availableWithoutPrice', 'availableWithoutApprovedPhoto', 'customers', 'followupsDraft', 'followupsApproved', 'followupsAccepted', 'followupsAttention']
     : view === 'sales'
@@ -159,13 +188,13 @@ export default function AgentDashboard({ view }: { view: Role }) {
             <div className="agentRoleHead">
               <div className="agentIcon"><Icon size={24}/></div>
               <div><h2>{config.name}</h2><small>{config.rank}</small></div>
-              <span className={'agentState ' + (isActive(role) ? 'on' : 'off')}>{role === 'sales' ? 'Existing' : isActive(role) ? 'Enabled' : 'Disabled'}</span>
+              <span className={'agentState ' + (isActive(role) ? 'on' : 'off')}>{isActive(role) ? 'Enabled' : 'Disabled'}</span>
             </div>
             <p>{config.description}</p>
             <div className="agentActions">
-              {role !== 'sales' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('toggle', { agent: role, enabled: !isActive(role) }, isActive(role) ? 'Disable this agent? In-flight operations may already be in progress.' : undefined)}>
+              <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('toggle', { agent: role, enabled: !isActive(role) }, isActive(role) ? 'Disable this agent? In-flight operations may already be in progress.' : undefined)}>
                 <Power size={15}/>{isActive(role) ? 'Turn off' : 'Turn on'}
-              </button>}
+              </button>
               {role === 'sales' && <a className="agentButton secondary" href="/admin/ai-training">Training &amp; Commands</a>}
               {role === 'supervisor' && <a className="agentButton secondary" href="/admin/ai-agents/work">Open Work Agent</a>}
             </div>
@@ -185,6 +214,16 @@ export default function AgentDashboard({ view }: { view: Role }) {
       <section className="agentPanel">
         <div className="agentSectionHead"><div><h2><Activity size={19}/> Live data verification</h2><p>Source: Sky Cars MySQL - {stamp(data.facts?.collectedAt)}. Unavailable is not zero.</p></div><a href="/admin/analytics">Business analytics</a></div>
         <div className="agentMetricGrid">{cards.map(key => <div className="agentMetric" key={key}><span>{LABELS[key]}</span><strong>{pretty(metric[key])}</strong></div>)}</div>
+      </section>
+
+      <section className="agentPanel">
+        <div className="agentSectionHead"><div><h2><CheckCircle2 size={19}/> {ROLES[view].name} performance</h2><p>Actual recorded events from MySQL. No placeholder or fabricated counters.</p></div>
+          {data.automaticSupervision && <span className="agentState on">Automatic supervision: {(data.automaticSupervision.pending?.pending || 0)} queued</span>}
+        </div>
+        <div className="agentMetricGrid">
+          {Object.entries(performance).map(([key, value]) => <div className="agentMetric" key={key}><span>{PERFORMANCE_LABELS[key] || key.replaceAll('_', ' ')}</span><strong>{pretty(value)}</strong></div>)}
+        </div>
+        {data.automaticSupervision?.state && <p className="agentMuted">Automatic Work checks use at most {data.automaticSupervision.workDailyCap}/day; Supervisor checks at most {data.automaticSupervision.supervisorDailyCap}/day. Last Work AI check: {stamp(data.automaticSupervision.state.last_work_ai_at)}. Last Supervisor AI check: {stamp(data.automaticSupervision.state.last_supervisor_ai_at)}.</p>}
       </section>
 
       {(view === 'work' || view === 'supervisor') && <section className="agentPanel">
@@ -292,8 +331,21 @@ export default function AgentDashboard({ view }: { view: Role }) {
         <div className="agentSectionHead"><div><h2><ClipboardList size={19}/> Recommendations &amp; commands</h2><p>{pending.length} awaiting review. Supervisor directives, safe Work-to-Sales directives and human administrator commands activate immediately; other recommendations require approval.</p></div></div>
         <div className="agentCommand">
           <label>Send a guidance command to<select value={target} onChange={e => setTarget(e.target.value as Role)}>{Object.entries(ROLES).map(([key, value]) => <option key={key} value={key}>{value.name}</option>)}</select></label>
-          <label>{view === 'supervisor' ? 'Supervisor direct command (activated immediately)' : 'Administrator instruction (activated immediately)'}<textarea value={command} maxLength={1000} onChange={e => setCommand(e.target.value)} placeholder="Describe the exact behavior, scope and priority. Supervisor commands appear above Work and Sales guidance."/></label>
-          <button className="agentButton" disabled={!!busy || !command.trim()} onClick={() => void act('command', { target, body: command, source: view === 'supervisor' ? 'supervisor' : 'owner' })}><Send size={15}/>{view === 'supervisor' ? 'Issue Supervisor command' : 'Activate instruction'}</button>
+          <label>{view === 'supervisor' ? 'Supervisor direct command (activated immediately)' : 'Administrator instruction (activated immediately)'}<textarea value={command} maxLength={1000} onChange={e => setCommand(e.target.value)} placeholder="Describe the exact behavior, reason, scope and priority. Supervisor commands appear above Work and Sales guidance."/></label>
+          <button className="agentButton" disabled={!!busy || !command.trim() || (scopeType === 'customer' && !scopeCustomerId) || (scopeType === 'conversation' && !scopeConversationId)} onClick={() => void act('command', {
+            target, body: command, source: view === 'supervisor' ? 'supervisor' : 'owner',
+            scope_type: scopeType, customer_id: scopeCustomerId || null, conversation_id: scopeConversationId || null,
+            reason: view === 'supervisor' ? 'Supervisor governance decision' : 'Human administrator instruction',
+            priority: scopeType === 'global' ? 70 : 90,
+            expires_at: scopeType === 'global' ? null : new Date(Date.now() + 24 * 3600000).toISOString(),
+            completion_condition: scopeType === 'global' ? null : 'Completed after the scoped correction is applied and verified.',
+            execution_mode: view === 'supervisor' && target === 'work' ? 'task' : 'guidance',
+          })}><Send size={15}/>{view === 'supervisor' ? (target === 'work' ? 'Issue Work task' : 'Issue Supervisor command') : 'Activate instruction'}</button>
+        </div>
+        <div className="agentCommand">
+          <label>Command scope<select value={scopeType} onChange={e => setScopeType(e.target.value as 'global' | 'customer' | 'conversation')}><option value="global">Global instruction</option><option value="customer">This customer only</option><option value="conversation">This conversation only</option></select></label>
+          {scopeType === 'customer' && <label>Customer ID<input type="number" min={1} value={scopeCustomerId} onChange={e => setScopeCustomerId(e.target.value)} placeholder="Customer ID"/></label>}
+          {scopeType === 'conversation' && <label>Conversation ID<input type="number" min={1} value={scopeConversationId} onChange={e => setScopeConversationId(e.target.value)} placeholder="Conversation ID"/></label>}
         </div>
         <div className="agentTableWrap"><table className="agentTable">
           <thead><tr><th>From -&gt; To / Type</th><th>Instruction / Description</th><th>Evidence</th><th>Status</th><th>Actions</th></tr></thead>
@@ -309,9 +361,29 @@ export default function AgentDashboard({ view }: { view: Role }) {
               {item.status === 'pending' && <><button className="agentButton" disabled={!!busy} onClick={() => void act('review', { id: item.id, status: 'active' }, 'Activate this recommendation?')}><CheckCircle2 size={14}/> Approve</button><button className="agentButton secondary" disabled={!!busy} onClick={() => void act('review', { id: item.id, status: 'rejected' })}>Reject</button></>}
               {editingId !== item.id && <button className="agentButton secondary" disabled={!!busy} onClick={() => { setEditingId(item.id); setEditBody(item.body || ''); }}><Pencil size={14}/> Update</button>}
               {item.status === 'active' && item.source !== 'owner' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void reportCommand(item)}><Flag size={14}/> Report to {item.source === 'supervisor' ? 'Human Admin' : 'Supervisor'}</button>}
+              {['pending','active'].includes(item.status) && <button className="agentButton secondary" disabled={!!busy} onClick={() => void supersedeCommand(item)}>Supersede</button>}
+              {item.applied_at && <button className="agentButton secondary" disabled={!!busy} onClick={() => void verifyCommand(item)}><CheckCircle2 size={14}/> Verify result</button>}
               {item.status === 'active' && <button className="agentButton secondary" disabled={!!busy} onClick={() => void act('review', { id: item.id, status: 'revoked' })}>Revoke</button>}
             </div></td>
           </tr>)}{!guidance.length && <tr><td colSpan={5}>No guidance recorded for this workspace yet.</td></tr>}</tbody>
+        </table></div>
+      </section>
+
+      <section className="agentPanel">
+        <div className="agentSectionHead"><div><h2><ClipboardList size={19}/> Command accountability &amp; verification</h2><p>Every command records its authority, scope, reason, delivery to the receiving agent, execution result and verification history.</p></div></div>
+        <div className="agentTableWrap"><table className="agentTable">
+          <thead><tr><th>Command / Authority</th><th>Receiver / Scope</th><th>Lifecycle stage</th><th>Execution</th><th>Verification</th><th>History</th></tr></thead>
+          <tbody>{guidance.map((item: any) => {
+            const history = (data.commandHistory || []).filter((entry: any) => Number(entry.command_id) === Number(item.id)).reverse();
+            return <tr key={`account-${item.id}`}>
+              <td><b>CMD-{String(item.id).padStart(5, '0')}</b><small>{readableAuthority(item.authority_level || item.source)}<br/>Created {stamp(item.created_at)}{item.expires_at ? `<br/>Expires ${stamp(item.expires_at)}` : ''}</small></td>
+              <td>{roleName(item.target)}<small>{item.scope_type || 'global'}{item.customer_id ? ` · customer #${item.customer_id}` : ''}{item.conversation_id ? ` · conversation #${item.conversation_id}` : ''}<br/>Mode: {item.execution_mode || 'guidance'}</small></td>
+              <td><span className={'agentState ' + (['active','completed'].includes(item.status) ? 'on' : '')}>{item.status}</span><small>{item.reason || item.summary || 'No separate reason recorded.'}</small></td>
+              <td>{item.execution_result || (item.applied_at ? `Applied ${stamp(item.applied_at)} (${item.applied_count || 1} time(s)).` : 'Not applied yet.')}<small>{item.completion_condition || ''}</small></td>
+              <td>{item.verification_result || 'Awaiting execution evidence.'}{item.verified_at ? <small>{stamp(item.verified_at)} · {item.verified_by || 'system'}</small> : null}</td>
+              <td><details><summary>{history.length} recorded stage(s)</summary><small>{history.length ? history.map((entry: any) => `${stamp(entry.created_at)} · ${entry.action}${entry.status ? ` → ${entry.status}` : ''} · ${entry.notes || ''}`).join('\n\n') : 'Legacy command created before detailed history was enabled.'}</small></details></td>
+            </tr>;
+          })}{!guidance.length && <tr><td colSpan={6}>No commands recorded for this workspace.</td></tr>}</tbody>
         </table></div>
       </section>
 

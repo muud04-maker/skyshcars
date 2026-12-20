@@ -68,7 +68,7 @@ export type EngineDeps = {
   releaseWelcome(key: string): Promise<void>;
   compose(i: ComposeIn): Promise<ComposeOut>;
   sendText(conv: Conv, text: string): Promise<string | null>;
-  storeOutbound(id: number, text: string, o: { externalId?: string | null; status?: string; model?: string | null; error?: string | null }): Promise<void>;
+  storeOutbound(id: number, text: string, o: { externalId?: string | null; status?: string; model?: string | null; error?: string | null }): Promise<number | null | void>;
   sendPhotos(conv: Conv, id: number, plan: any): Promise<void>;
   flagStaff(id: number, reason: string): Promise<void>;
   event(id: number | null, extId: string | null, type: string, status: string, details?: any): Promise<void>;

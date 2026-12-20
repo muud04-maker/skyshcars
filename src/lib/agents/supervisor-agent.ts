@@ -10,7 +10,7 @@ You may approve one safe internal directive for Sales AI or Work Agent; Supervis
 You may reject an invalid escalation, or require human approval whenever the evidence is insufficient, high-risk, conflicting, financial, legal, consent-related, or outside AI authority.
 Never invent facts, approve payments/refunds, change prices, stock, consent, authentication, secrets, code or customer-contact policy. Never send a customer message.
 Return JSON only:
-{"decision":"approve|reject|human","target":"sales|work","report":"independent supervisor audit","directive":"one concise internal directive, or empty","evidence":"specific evidence and unresolved risk","confidence":0-1}`;
+{"decision":"approve|reject|human","target":"sales|work","report":"independent supervisor audit","directive":"one concise internal directive, or empty","evidence":"specific evidence and unresolved risk","supersede_command_id":number|null,"confidence":0-1}`;
 
 export async function runSupervisorAgent(input: { jobId?: number; question?: string; actor: string }) {
   const { enabled } = await import('../agent-control');
@@ -42,6 +42,7 @@ export async function runSupervisorAgent(input: { jobId?: number; question?: str
   const requested = ['approve','reject','human'].includes(String(decision.decision)) ? String(decision.decision) : 'human';
   const target = ['sales','work'].includes(String(decision.target)) ? String(decision.target) : 'sales';
   const directive = String(decision.directive || '').replace(/\s+/g, ' ').trim().slice(0, 1000);
+  const supersedeCommandId = Number(decision.supersede_command_id || 0) || null;
   const report = String(decision.report || 'No Supervisor report returned.').slice(0, 8000);
   const evidence = String(decision.evidence || '').slice(0, 1000);
 
@@ -57,7 +58,19 @@ export async function runSupervisorAgent(input: { jobId?: number; question?: str
     if (directive && !unsafe && !blocked) {
       try {
         const { createGuidance } = await import('../agent-control');
-        const guidanceId = await createGuidance('supervisor', target as 'sales' | 'work', directive, evidence || report, input.actor, true);
+        const guidanceId = await createGuidance('supervisor', target as 'sales' | 'work', directive, evidence || report, input.actor, true, {
+          executionMode:target==='work'?'task':'guidance',
+          kind:target==='work'?'supervisor_task':undefined,
+          completionCondition:target==='work'?'Work must execute the commanded review/task and record a verified result.':'Sales must apply the directive in a verified reply.',
+          supersedesId:supersedeCommandId,
+          scopeType:job.customer_id?'customer':'global',
+          customerId:job.customer_id,
+          conversationId:job.conversation_id,
+          reason:`Supervisor audit: ${report}`.slice(0,2000),
+          priority:job.priority,
+          persistent:!job.customer_id&&target!=='work',
+          expiresAt:job.customer_id?new Date(Date.now()+7*86400000):null,
+        });
         await updateWorkflowJob(job.id, {
           status: 'completed', supervisor_decision: 'approved', supervisor_report: report, supervisor_directive: directive, supervisor_target: target,
         });

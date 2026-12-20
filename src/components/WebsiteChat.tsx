@@ -94,7 +94,7 @@ export default function WebsiteChat() {
       </header>
       <div className="websiteChatIntro">
         <div><label>Name<input value={name} onChange={e => setName(e.target.value)} placeholder="Your name" autoComplete="name"/></label><label>WhatsApp / phone<input value={phone} onChange={e => setPhone(e.target.value)} placeholder="+252..." autoComplete="tel"/></label></div>
-        <small>{country && country !== 'Unknown' ? `Your location is recorded as ${country}. ` : ''}Add your phone so we can match your earlier WhatsApp history.</small>
+        <small>{country && country !== 'Unknown' ? `Your location is recorded as ${country}. ` : ''}Add your phone for contact and country recognition. Identity is verified separately before any other channel history is linked.</small>
       </div>
       <div className="websiteChatMessages" ref={scrollRef}>
         {!messages.length && <div className="websiteChatEmpty"><Bot size={25}/><b>Tell us what vehicle you need</b><p>Brand, model, budget or destination. You can also paste a stock number.</p></div>}

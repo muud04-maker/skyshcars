@@ -1,4 +1,5 @@
 import { db, rows } from './db';
+import { classifyAgentEvent } from './automatic-supervision-rules';
 
 let ready: Promise<void> | null = null;
 function redactDiagnostic(value: string) {
@@ -24,8 +25,15 @@ export async function agentEvent(conversationId:number|null, externalMessageId:s
   try{
     await ensureAgentEvents();
     const text=details==null?null:redactDiagnostic(typeof details==='string'?details:JSON.stringify(details));
-    await db().execute('INSERT INTO ai_agent_events(conversation_id,external_message_id,event_type,status,details) VALUES(?,?,?,?,?)',[conversationId,externalMessageId,eventType,status,text?.slice(0,12000)||null]);
-  }catch(e){console.error('AGENT_EVENT_LOG',e)}
+    const [inserted]:any=await db().execute('INSERT INTO ai_agent_events(conversation_id,external_message_id,event_type,status,details) VALUES(?,?,?,?,?)',[conversationId,externalMessageId,eventType,status,text?.slice(0,12000)||null]);
+    const eventId=Number(inserted?.insertId||0);
+    if(eventId&&classifyAgentEvent(eventType,status,details)){
+      await import('./automatic-supervision').then(m=>m.observeAgentEvent({
+        eventId,conversationId,eventType,status,details:details==null?null:(typeof details==='string'?details:details),
+      })).catch(()=>null);
+    }
+    return eventId||null;
+  }catch(e){console.error('AGENT_EVENT_LOG',e);return null}
 }
 export async function recentAgentEvents(limit=100){
   await ensureAgentEvents();

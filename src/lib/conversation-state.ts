@@ -118,6 +118,7 @@ export async function saveSlots(conversationId: number, slots: Record<string, an
 export async function flagForStaff(conversationId: number, reason: string) {
   await getState(conversationId);
   await db().execute(`UPDATE conversation_state SET needs_staff=1, needs_staff_reason=?, needs_staff_at=COALESCE(needs_staff_at,NOW()) WHERE conversation_id=?`, [reason.slice(0, 255), conversationId]);
+  await import('./agent-events').then(m=>m.agentEvent(conversationId,null,'staff_flag','needs_staff',{reason:String(reason||'').slice(0,500)})).catch(()=>null);
 }
 export async function clearStaffFlag(conversationId: number) {
   await db().execute(`UPDATE conversation_state SET needs_staff=0, needs_staff_reason=NULL, needs_staff_at=NULL WHERE conversation_id=?`, [conversationId]);
