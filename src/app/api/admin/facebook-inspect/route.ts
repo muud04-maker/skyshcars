@@ -36,6 +36,25 @@ export async function POST(req: Request) {
       const j = await r.json().catch(() => null);
       return Response.json({ status: r.status, result: j });
     }
+    if (b.action === 'create_multiphoto') {
+      const urls = Array.isArray(b.urls) ? b.urls.slice(0, 10).map(String) : [];
+      if (!urls.length) return Response.json({ error: 'urls required' }, { status: 400 });
+      const media: any[] = [];
+      for (const url of urls) {
+        const pf = new URLSearchParams(); pf.set('url', url); pf.set('published', 'false');
+        const pr = await fetch(GRAPH + '/' + fbPageId() + '/photos', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/x-www-form-urlencoded' }, body: pf.toString() });
+        const pj = await pr.json().catch(() => null); if (!pj?.id) return Response.json({ error: 'photo upload failed', detail: pj }, { status: 400 });
+        media.push({ media_fbid: pj.id });
+      }
+      const ff = new URLSearchParams(); ff.set('message', String(b.message || '')); ff.set('attached_media', JSON.stringify(media));
+      if (b.call_to_action) ff.set('call_to_action', JSON.stringify(b.call_to_action));
+      const fr = await fetch(GRAPH + '/' + fbPageId() + '/feed', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/x-www-form-urlencoded' }, body: ff.toString() });
+      const fj = await fr.json().catch(() => null); return Response.json({ status: fr.status, result: fj, media });
+    }
+    if (b.action === 'delete_post') {
+      const dr = await fetch(GRAPH + '/' + encodeURIComponent(postId), { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
+      const dj = await dr.json().catch(() => null); return Response.json({ status: dr.status, result: dj });
+    }
     return Response.json({ error: 'Unknown action' }, { status: 400 });
   } catch (e: any) { return Response.json({ error: String(e?.message || e) }, { status: 400 }); }
 }

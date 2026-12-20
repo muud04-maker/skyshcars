@@ -18,3 +18,10 @@ test('homepage under $5,000 is exactly 2 cars + 2 motorcycles and rotates daily 
   assert.match(p,/items: budget\.map\(\(x: any\) => x\.card\)\.slice\(0, 4\)/);
   assert.doesNotMatch(p,/const budget = \[\.\.\.allCars/);
 });
+
+
+test('every future organic Facebook caption includes at least 5 Africa-market hashtags',()=>{
+  const s=read('src/lib/social.ts'); assert.match(s,/#CarsForAfrica/); assert.match(s,/#MotorcyclesForAfrica/);
+  const m=s.match(/const tags = \[[\s\S]*?\];/); assert.ok(m);
+  const count=[...m[0].matchAll(/#[A-Za-z]+/g)].length; assert.ok(count>=5);
+});

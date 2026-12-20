@@ -286,7 +286,13 @@ export async function organicFacebookCaption(v: any) {
   ].filter(Boolean);
   // Facebook is now a no-link post: no website URL and no wa.me URL in the caption.
   // A native WhatsApp button can only be added from Facebook's composer (Graph API does not persist it for organic photo posts).
-  return [intro, `${title}${v.stock_no ? ' — Stock ' + v.stock_no : ''}`, specs.join('\n'), price, '#SkyCars'].join('\n\n');
+  const tagCategory = String(v.category || '').toLowerCase();
+  const tags = ['motorcycle','motorbike','bike'].includes(tagCategory)
+    ? ['#SkyCars','#MotorcyclesForAfrica','#UsedMotorcyclesForSale','#ChinaMotorcycles','#MotorcycleExport','#AffordableBikes']
+    : ['machinery','truck','bus'].includes(tagCategory)
+      ? ['#SkyCars','#MachineryForAfrica','#HeavyEquipmentForSale','#ChinaMachinery','#ConstructionEquipment','#AfricaConstruction']
+      : ['#SkyCars','#CarsForAfrica','#UsedCarsForSale','#ChinaCars','#CarExport','#AffordableCars','#AfricaCarMarket'];
+  return [intro, `${title}${v.stock_no ? ' — Stock ' + v.stock_no : ''}`, specs.join('\n'), price, tags.join(' ')].join('\n\n');
 }
 
 
