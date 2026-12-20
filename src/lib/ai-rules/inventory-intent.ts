@@ -12,7 +12,7 @@ import { vehicleDisplayTitle } from '../display-title';
 
 export type InventoryIntent = {
   kind: InvKind; brand?: string; category?: string; bodyType?: string;
-  maxPrice?: number; transmission?: string; fuel?: string;
+  minPrice?: number; maxPrice?: number; transmission?: string; fuel?: string;
 };
 export type InvCar = { brand?: any; model?: any; trim_name?: any; category?: any; price_usd?: any; transmission?: any; fuel_type?: any; model_year?: any; created_at?: any; [k: string]: any };
 
@@ -43,6 +43,22 @@ const BODY_TYPES: [RegExp, string][] = [
 const TRANSMISSION = /\b(automatic|manual)\b/i;
 const FUEL = /\b(petrol|diesel|hybrid|electric|ev|gasoline)\b/i;
 const PRICE = /(?:\b(?:under|below|less than|max|maximum|up to|around|budget of)\b[^\d]{0,8})(\d[\d,\.]*)\s*(k\b)?|(\d[\d,\.]*)\s*(k\b)?\s*(?:max|maximum|budget)/i;
+const RANGE = /\b(?:between\s+|from\s+)?\$?(\d[\d,.]*)\s*(k\b)?\s*(?:-|–|—|\bto\b|\band\b)\s*\$?(\d[\d,.]*)\s*(k\b)?\b/i;
+function budgetRange(text: string){
+  const r = RANGE.exec(text);
+  if (r) {
+    const a = Number(String(r[1] || '').replace(/,/g, '')) * (r[2] ? 1000 : 1);
+    const b = Number(String(r[3] || '').replace(/,/g, '')) * (r[4] ? 1000 : 1);
+    if (Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0) {
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      if (!(lo >= 1980 && hi <= 2035)) return { minPrice: lo, maxPrice: hi };
+    }
+  }
+  const p = PRICE.exec(text);
+  if (!p) return null;
+  const maxPrice = Number(String(p[1] || p[3] || '').replace(/,/g, '')) * ((p[2] || p[4]) ? 1000 : 1);
+  return Number.isFinite(maxPrice) && maxPrice > 0 ? { minPrice: undefined, maxPrice } : null;
+}
 
 function findBrand(t: string, known: string[]) {
   const all = [...known, ...COMMON_BRANDS];
@@ -64,13 +80,14 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
   const machinery = WANT_MACHINERY.test(t);
   const wantsVehicle = moto || machinery || WANT_VEHICLE.test(t);
   const body = BODY_TYPES.find(([re]) => re.test(t));
-  const price = PRICE.exec(t);
-  const maxPrice = price ? Number(String(price[1] || price[3] || '').replace(/,/g, '')) * ((price[2] || price[4]) ? 1000 : 1) : undefined;
+  const budget = budgetRange(t);
+  const maxPrice = budget?.maxPrice;
+  const minPrice = budget?.minPrice;
   const transmission = TRANSMISSION.exec(t)?.[1]?.toLowerCase();
   const fuel = FUEL.exec(t)?.[1]?.toLowerCase();
 
   if (brand) return { kind: 'brand', brand };
-  if (maxPrice && Number.isFinite(maxPrice)) return { kind: 'budget', maxPrice };
+  if (maxPrice && Number.isFinite(maxPrice)) return { kind: 'budget', maxPrice, minPrice, ...(/\bcars?\b/i.test(t) && !moto && !machinery ? { category: 'car' } : {}) };
   if (body) return { kind: 'category', bodyType: body[1] };
   if (moto) return { kind: 'category', category: 'motorcycle' };
   if (machinery) return { kind: 'category', category: 'machinery' };
@@ -88,8 +105,10 @@ export function filterInventory(cars: InvCar[], intent: InventoryIntent): InvCar
     if (intent.brand && !has(c.brand, intent.brand)) return false;
     if (intent.category === 'motorcycle' && String(c.category || '') !== 'motorcycle') return false;
     if (intent.category === 'machinery' && String(c.category || '') !== 'machinery') return false;
+    if (intent.category === 'car' && String(c.category || '') !== 'car') return false;
     if (intent.bodyType && !matchesBodyType(c, intent.bodyType)) return false;
     if (intent.maxPrice != null && !(Number(c.price_usd) > 0 && Number(c.price_usd) <= intent.maxPrice)) return false;
+    if (intent.minPrice != null && !(Number(c.price_usd) >= intent.minPrice)) return false;
     if (intent.transmission && !has(c.transmission, intent.transmission)) return false;
     if (intent.fuel && !has(c.fuel_type, intent.fuel)) return false;
     return true;
@@ -171,7 +190,7 @@ export function inventoryAnswer(intent: InventoryIntent, cars: InvCar[], lang: s
   const totalAi = opts.totalAi == null ? cars.length : Number(opts.totalAi);
   if (!totalAi) return { text: T.zero[L], needsStaff: true };            // nothing enabled: honest, ask staff
   const n = cars.length;
-  const noun = intent.category === 'motorcycle' ? 'motorcycles' : intent.category === 'machinery' ? 'machines' : 'vehicles';
+  const noun = intent.category === 'motorcycle' ? 'motorcycles' : intent.category === 'machinery' ? 'machines' : intent.category === 'car' ? 'cars' : 'vehicles';
   if (intent.kind === 'brand' && !n) return { text: T.brandNo[L](String(intent.brand)), needsStaff: false };
   // A body type we do not stock (e.g. "do you have pick up"): say so honestly and offer sourcing -
   // never "Let me confirm" and never "Yes, we have N vehicles".

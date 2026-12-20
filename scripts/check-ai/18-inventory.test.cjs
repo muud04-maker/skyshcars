@@ -129,3 +129,12 @@ test('17. the compose path returns the grounded answer BEFORE calling the model'
   assert.ok(invIdx > 0 && modelIdx > 0 && invIdx < modelIdx, 'inventory branch runs first');
   assert.ok(src.includes('needsStaff: ans.needsStaff ?'), 'hold only when the catalog is empty');
 });
+
+
+test('budget range 2000-3000 is parsed and filters cars inside the range', () => {
+  const inv = inventoryIntent('Which cars ranges from 2000-3000', ['Toyota','Honda','Dongfeng']);
+  assert.equal(inv.kind, 'budget'); assert.equal(inv.minPrice, 2000); assert.equal(inv.maxPrice, 3000); assert.equal(inv.category, 'car');
+  const fleet=[{id:1,brand:'A',model:'A',price_usd:1500,category:'car'},{id:2,brand:'B',model:'B',price_usd:2500,category:'car'},{id:3,brand:'C',model:'C',price_usd:3000,category:'car'},{id:4,brand:'D',model:'D',price_usd:3500,category:'car'},{id:5,brand:'E',model:'E',price_usd:2500,category:'motorcycle'}];
+  assert.deepEqual(filterInventory(fleet, inv).map((c)=>c.id), [2,3]);
+  const ans=inventoryAnswer(inv, filterInventory(fleet, inv), 'en', {totalAi:5}); assert.match(ans.text, /2 matching cars/i);
+});
