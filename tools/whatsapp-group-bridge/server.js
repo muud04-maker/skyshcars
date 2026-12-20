@@ -705,6 +705,7 @@ async function boot() {
   startQrPanel();
   log(`Starting Sky Cars Group Reader v${VERSION}; website: ${base}; bridge: ${bridgeId}; state: ${stateDir}; window: ${READER_WINDOW_MINUTES || 'persistent'} min`);
   heartbeat('starting');
+  setTimeout(() => refreshConfig().catch((error) => warn('Initial source config unavailable:', error.message)), 500);
   setInterval(() => heartbeat(), 60000);
   setInterval(() => refreshConfig(), 60000);
   setInterval(() => outbox.flush(), 30000);
