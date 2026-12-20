@@ -424,6 +424,11 @@ export async function verifyAppliedGuidance(conversationId: number, messageId: n
         previousReply:evidence.previousReply,expectedStockNo:evidence.stock?.stock_no||null,expectedPriceUsd:evidence.stock?.price_usd||null,
       });
       if(deterministic&&deterministic.verdict!=='needs_semantic'){verdict=deterministic.verdict;reason=deterministic.reason;source='deterministic';}
+      else if(persistent){
+        // Persistent guidance is re-applied on every reply. Delivery-level confirmation only, so a
+        // busy inbox cannot turn into one semantic model call per active instruction per message.
+        verdict='passed';reason='Persistent guidance was included in this Sales reply prompt (delivery-level confirmation; no per-reply semantic call).';source='delivery';
+      }
       else{
         const semantic=await semanticVerifyCommand(detail,{...evidence,reply});
         if(semantic){verdict=semantic.satisfied?'passed':'failed';reason=`${semantic.reason} (confidence ${Math.round(semantic.confidence*100)}%)`;source='semantic';}

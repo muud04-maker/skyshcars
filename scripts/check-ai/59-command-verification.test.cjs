@@ -59,3 +59,9 @@ test('Work/Supervisor analysis JSON truncation is retried with a larger token ca
   assert.match(control, /finish_reason !== 'length'/);
   assert.match(control, /callAgentModel\(4000\)/);
 });
+
+test('persistent global guidance does not trigger a semantic model call on every reply', () => {
+  const control = read('src/lib/agent-control.ts');
+  assert.match(control, /else if\(persistent\)/);
+  assert.match(control, /no per-reply semantic call/);
+});
