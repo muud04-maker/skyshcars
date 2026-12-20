@@ -39,7 +39,13 @@ export async function POST(req: Request) {
     return Response.json({ ok: true, ...stored });
   } catch (error: any) {
     const status = Number(error?.statusCode) || 503;
-    if (status !== 403) console.error('TELEGRAM_WEBHOOK', error?.message || error);
-    return Response.json({ error: status === 403 ? 'Source chat is not authorized' : 'Temporary storage failure' }, { status });
+    if (status === 403) {
+      // Acknowledge an unauthorized-source update so Telegram stops retrying it. Nothing is stored
+      // and it never reaches the import queue, extraction, publication or any AI agent.
+      console.warn('TELEGRAM_WEBHOOK ignored unauthorized source chat');
+      return Response.json({ ok: true, ignored: true, reason: 'Source chat is not authorized' });
+    }
+    console.error('TELEGRAM_WEBHOOK', error?.message || error);
+    return Response.json({ error: 'Temporary storage failure' }, { status });
   }
 }
