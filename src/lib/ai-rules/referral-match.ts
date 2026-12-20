@@ -137,7 +137,9 @@ export function rankReferralCandidates(
   const query = String(text == null ? '' : text).trim();
   const stock = stockKey(hint.stock || '') || referralStock(query);
   const price = Number(hint.price) > 0 ? Number(hint.price) : referralPrice(query);
-  const wantCategory = hint.category === 'car' || hint.category === 'motorcycle' ? hint.category : categoryHint(query);
+  const multiYears = [...new Set(query.match(/\b(?:19|20)\d{2}\b/g) || [])];
+  const multiPrices = [...new Set(query.match(/\$\s?\d[\d,]*(?:\.\d+)?/g) || [])];
+  const wantCategory = multiYears.length > 1 || multiPrices.length > 1 ? null : (hint.category === 'car' || hint.category === 'motorcycle' ? hint.category : categoryHint(query));
 
   if (!list.length) return { kind: 'none', reason: 'empty_inventory' };
 
@@ -162,8 +164,6 @@ export function rankReferralCandidates(
 
   // 2. Model evidence is required for a confident single answer.
   const strong = pool.filter((v) => modelEvidence(query, v));
-  const multiYears = [...new Set(query.match(/\b(?:19|20)\d{2}\b/g) || [])];
-  const multiPrices = [...new Set(query.match(/\$\s?\d[\d,]*(?:\.\d+)?/g) || [])];
   if (strong.length && (multiYears.length > 1 || multiPrices.length > 1)) return { kind: 'candidates', list: strong.slice(0, 8), reason: 'multiple_offers' };
   if (strong.length) {
     // Hidden safety net: when the ad names a motorcycle model word we did not match, do not guess.
