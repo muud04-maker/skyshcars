@@ -123,6 +123,24 @@ export async function flagForStaff(conversationId: number, reason: string) {
 export async function clearStaffFlag(conversationId: number) {
   await db().execute(`UPDATE conversation_state SET needs_staff=0, needs_staff_reason=NULL, needs_staff_at=NULL WHERE conversation_id=?`, [conversationId]);
 }
+/**
+ * Only a Supervisor verdict may put a customer into "waiting for staff".
+ * It is a hard hold: a later ordinary customer message cannot bypass it.
+ * Generic needs_staff flags from automatic guards are NOT this hold.
+ */
+export const SUPERVISOR_WAIT_PREFIX = 'SUPERVISOR_WAIT:';
+export async function markSupervisorWaitingForStaff(conversationId: number, reason: string) {
+  await getState(conversationId);
+  const why = SUPERVISOR_WAIT_PREFIX + ' ' + String(reason || 'Supervisor requires a human decision').slice(0, 220);
+  await db().execute(`UPDATE conversation_state SET needs_staff=1, needs_staff_reason=?, needs_staff_at=COALESCE(needs_staff_at,NOW()),
+    paused_by='supervisor_wait', ai_paused_until=DATE_ADD(NOW(), INTERVAL 30 DAY) WHERE conversation_id=?`, [why, conversationId]);
+  await import('./agent-events').then(m=>m.agentEvent(conversationId,null,'supervisor_waiting_for_staff','needs_staff',{reason:why})).catch(()=>null);
+}
+export async function clearSupervisorWaitingForStaff(conversationId: number) {
+  await db().execute(`UPDATE conversation_state SET needs_staff=0, needs_staff_reason=NULL, needs_staff_at=NULL,
+    ai_paused_until=NULL, paused_by=NULL WHERE conversation_id=? AND COALESCE(needs_staff_reason,'' ) LIKE 'SUPERVISOR_WAIT:%'`, [conversationId]);
+}
+
 
 export async function markAnswered(conversationId: number, throughId: number) {
   await db().execute(`UPDATE conversation_state SET answered_through_id=GREATEST(answered_through_id,?) WHERE conversation_id=?`, [throughId, conversationId]);

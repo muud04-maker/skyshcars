@@ -130,7 +130,7 @@ function dailyCap(name: string, fallback: number) {
 }
 
 async function workAiBudget(state: any, cooldownMinutes: number, capOverride?: number) {
-  const cap = capOverride == null ? dailyCap('AGENT_AUTO_WORK_DAILY_CAP', 12) : Math.max(0, Math.min(100, Math.floor(capOverride)));
+  const cap = capOverride == null ? dailyCap('AGENT_AUTO_WORK_DAILY_CAP', 12) : Math.max(0, Math.min(500, Math.floor(capOverride)));
   const last = state?.last_work_ai_at ? new Date(state.last_work_ai_at).getTime() : 0;
   const day = new Date().toISOString().slice(0, 10);
   const used = String(state?.work_ai_day || '').slice(0, 10) === day ? Number(state?.work_ai_count || 0) : 0;
@@ -138,7 +138,7 @@ async function workAiBudget(state: any, cooldownMinutes: number, capOverride?: n
 }
 
 async function supervisorAiBudget(state: any, cooldownMinutes: number, capOverride?: number) {
-  const cap = capOverride == null ? dailyCap('AGENT_AUTO_SUPERVISOR_DAILY_CAP', 6) : Math.max(0, Math.min(100, Math.floor(capOverride)));
+  const cap = capOverride == null ? dailyCap('AGENT_AUTO_SUPERVISOR_DAILY_CAP', 6) : Math.max(0, Math.min(300, Math.floor(capOverride)));
   const last = state?.last_supervisor_ai_at ? new Date(state.last_supervisor_ai_at).getTime() : 0;
   const day = new Date().toISOString().slice(0, 10);
   const used = String(state?.supervisor_ai_day || '').slice(0, 10) === day ? Number(state?.supervisor_ai_count || 0) : 0;

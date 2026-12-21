@@ -177,6 +177,8 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       const now = await deps.loadConversation(conversationId);
       if (!['ai', 'both'].includes(String(now?.mode || 'ai'))) { result = { status: 'skipped', reason: 'staff_took_over' }; break; }
       const st = await deps.getState(conversationId);
+      // Only an explicit Supervisor verdict is a hard waiting-for-staff hold.
+      if ((st as any).needs_staff && /^SUPERVISOR_WAIT:/i.test(String((st as any).needs_staff_reason || ''))) { result = { status: 'skipped', reason: 'supervisor_waiting_for_staff' }; break; }
       if (st.answered_through_id >= lastId && !opts.force) { result = { status: 'skipped', reason: 'already_answered' }; break; }
       if (st.ai_paused_until && st.ai_paused_until > deps.now() && opts.trigger !== 'manual') {
         // Same rule as above: a staff pause only silences the turn the human already answered.

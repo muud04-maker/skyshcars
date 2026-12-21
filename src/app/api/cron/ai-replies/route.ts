@@ -4,6 +4,7 @@
 */
 import { processDueAiReplies } from '../../../../lib/ai-queue-worker';
 import { processAutomaticSupervision } from '../../../../lib/automatic-supervision';
+import { processReplyWatchdog } from '../../../../lib/reply-watchdog';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,9 +14,10 @@ export async function GET(req: Request) {
   const secret = process.env.AUTOMATION_CRON_SECRET || process.env.WHATSAPP_SERVICE_SECRET || '';
   const given = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') || new URL(req.url).searchParams.get('secret') || '';
   if (!secret || given !== secret) return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+  const watchdog = await processReplyWatchdog().catch(e => ({error:String(e?.message||e)}));
   const [results,automaticSupervision] = await Promise.all([
     processDueAiReplies().catch((e) => { console.error('AI_QUEUE_CRON', e); return []; }),
     processAutomaticSupervision({workLimit:3,supervisorLimit:2}).catch(e=>({error:String(e?.message||'Automatic supervision unavailable')})),
   ]);
-  return Response.json({ ok: true, processed: results.length, results, automaticSupervision });
+  return Response.json({ ok: true, processed: results.length, results, automaticSupervision, watchdog });
 }

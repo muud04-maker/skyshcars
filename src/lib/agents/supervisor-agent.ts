@@ -74,6 +74,7 @@ export async function runSupervisorAgent(input: { jobId?: number; question?: str
           persistent:!job.customer_id&&target!=='work',
           expiresAt:job.customer_id?new Date(Date.now()+7*86400000):null,
         });
+        if (job.conversation_id) { try { const cs = await import('../conversation-state'); await cs.clearSupervisorWaitingForStaff(Number(job.conversation_id)); } catch {} }
         await updateWorkflowJob(job.id, {
           status: 'completed', supervisor_decision: 'approved', supervisor_report: report, supervisor_directive: directive, supervisor_target: target,
         });
@@ -102,6 +103,7 @@ export async function runSupervisorAgent(input: { jobId?: number; question?: str
   await updateWorkflowJob(job.id, {
     status: 'human_required', supervisor_decision: 'human_required', supervisor_report: report, supervisor_directive: directive || null, supervisor_target: target,
   });
+  if (job.conversation_id) { try { const cs = await import('../conversation-state'); await cs.markSupervisorWaitingForStaff(Number(job.conversation_id), report || 'Supervisor requires a human decision.'); } catch {} }
   await workflowEvent(job.id, 'supervisor', 'human_handoff', 'human_required', report, input.actor);
   return { jobId: job.id, decision: 'human_required', status: 'human_required', executed: false, report };
 }
