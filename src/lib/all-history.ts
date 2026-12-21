@@ -230,7 +230,7 @@ export async function historyPage(
   const last = list[list.length - 1];
   return {
     rows: list.map(normRow),
-    nextCursor: list.length === limit && last ? { ts: String(last.ts), id: String(last.source_id) } : null,
+    nextCursor: list.length === limit && last ? { ts: last.ts instanceof Date ? last.ts.toISOString() : String(last.ts), id: String(last.source_id) } : null,
     exhausted: list.length < limit,
     error,
     sources: [...tables].sort(),
