@@ -50,6 +50,7 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'communications', label: 'Communications', icon: MessagesSquare, links: [
       { href: '/admin/whatsapp', label: 'Inbox / Sales Assistant', icon: MessagesSquare },
+      { href: '/admin/verified-contacts', label: 'Verified Contacts', icon: ShieldCheck },
       { href: '/admin/staff-tasks', label: 'Staff Tasks', icon: ListChecks },
       { href: '/admin/all-history', label: 'All History', icon: History },
       { href: '/admin/customer-history', label: 'Customer History', icon: ContactRound },

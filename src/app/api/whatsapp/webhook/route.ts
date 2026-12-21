@@ -14,6 +14,7 @@ import { isStaffEcho, looksLikeBusinessEcho } from '../../../../lib/ai-rules/sta
 import { isPlaceholderBody, mapMessageType, parseStaffEcho } from '../../../../lib/ai-rules/staff-echo';
 import { isGroupRecipient } from '../../../../lib/intent';
 import { recordHumanShadowLearning } from '../../../../lib/shadow-learning';
+import { getVerifiedContactByPhone, recordVerifiedContactInbound, processDueVerifiedContactBatches } from '../../../../lib/verified-contacts';
 
 export const dynamic = 'force-dynamic';
 
@@ -182,6 +183,7 @@ async function handle(m: any, contacts: any[], referral?: any) {
     return;
   }
   const name = contacts.find(c => c.wa_id === from)?.profile?.name;
+  const verifiedContact = await getVerifiedContactByPhone(from).catch(() => null);
   let c: any;
   try {
     c = await inbound('whatsapp', from, d.storedText, m.id, { type: d.type, name, mediaRef: d.mediaId ? `meta:${d.mediaId}` : undefined });
@@ -190,6 +192,27 @@ async function handle(m: any, contacts: any[], referral?: any) {
     throw e;
   }
   await agentEvent(c.id,m.id,'inbound','ok',{type:m.type,mode:c.mode});
+  if (verifiedContact) {
+    // Authorization is a phone-number match against a verified record. Display names, forwarded
+    // contact cards and message content can never authorize a sender.
+    if (verifiedContact.authorization_status === 'verified' && Number(verifiedContact.active) === 1) {
+      const queued = await recordVerifiedContactInbound(verifiedContact, m, Number(c.id), d.storedText).catch((e:any) => {
+        console.error('VERIFIED_CONTACT_INTAKE', e?.message || e);
+        return { queued:false, error:String(e?.message||e).slice(0,200) };
+      });
+      await agentEvent(c.id,m.id,'verified_contact_inbound','ok',{...(queued||{}),contact_id:verifiedContact.id}).catch(()=>{});
+      if (typeof after === 'function') after(async () => {
+        await new Promise((r) => setTimeout(r, 22000));
+        await processDueVerifiedContactBatches(3).catch((e:any) => console.error('VERIFIED_CONTACT_FIRST_PROCESS', e));
+      });
+    } else {
+      await recordVerifiedContactInbound(verifiedContact, m, Number(c.id), d.storedText).catch(()=>null);
+      await agentEvent(c.id,m.id,'verified_contact_ignored','ignored',{reason:'contact_paused_or_not_authorized'}).catch(()=>{});
+    }
+    // Verified-contact traffic never enters the customer Sales AI reply queue.
+    await clearAiReply(Number(c.id)).catch(()=>{});
+    return;
+  }
   // Part 3: remember which Facebook ad/post the customer tapped so the reply engine can resolve it.
   if (m.referral) await storeReferral({ id: Number(c.id), channel: 'whatsapp' }, String(m.id || ''), m.referral).catch(e=>console.error('REFERRAL',e));
 

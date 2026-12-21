@@ -184,6 +184,11 @@ export default function ConversationDesk({ initial, initialFocusId }: { initial:
   async function archiveOne() { if (!activeId) return; const j = await post('/api/admin/conversations/bulk', { ids: [activeId], action: 'archive' }); if (j) { setOk('Conversation archived.'); setActiveId(null); await poll(); } }
   async function markUnread() { if (!activeId) return; const j = await post('/api/admin/conversations/bulk', { ids: [activeId], action: 'unread' }); if (j) { setOk('Marked unread.'); await poll(); } }
   async function markRead() { if (!activeId) return; const j = await post(`/api/admin/conversations/${activeId}/read`); if (j) { setOk('Marked read.'); await poll(); } }
+  async function markVerifiedContact() {
+    if (!activeId) return;
+    const j = await post('/api/admin/verified-contacts', { action: 'mark_from_conversation', conversation_id: activeId });
+    if (j) { setOk(j.created ? 'Marked as Verified Contact. Open Verified Contacts to set the supplier name, permissions and categories.' : 'This number is already a Verified Contact. Open Verified Contacts to edit permissions.'); await poll(); }
+  }
   async function cancelAiReply() {
     if (!activeId) return;
     const j = await post(`/api/admin/conversations/${activeId}/cancel-reply`);
@@ -394,6 +399,8 @@ export default function ConversationDesk({ initial, initialFocusId }: { initial:
             {showMore ? <div>
               {active.mode !== 'human' ? <button type="button" className="btn-warning" onClick={() => { setShowMore(false); void setMode('human'); }}>Take Over</button> : null}
               <button type="button" onClick={() => { setShowMore(false); void markRead(); }}>Mark read</button>
+              <button type="button" onClick={() => { setShowMore(false); void markVerifiedContact(); }}>Mark as Verified Contact</button>
+              <a href="/admin/verified-contacts" target="_blank" rel="noreferrer">Open Verified Contacts</a>
               <button type="button" onClick={() => { setShowMore(false); void markUnread(); }}>Mark unread</button>
               <button type="button" onClick={() => { setShowMore(false); void setMode('paused'); }}>Pause AI for 15 min</button>
               <button type="button" onClick={() => { setShowMore(false); void archiveOne(); }}>{archived ? 'Restore to inbox' : 'Archive conversation'}</button>
