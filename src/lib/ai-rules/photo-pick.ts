@@ -65,11 +65,15 @@ export function narrowToNamedModel<T>(units: T[], text: string): T[] {
   const q = compactOf(text);
   const words = new Set(String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
   if (!q) return units;
+  // Adjacent-word joins only: a raw substring test matched Honda "Fit" inside "picture of it".
+  const joins = new Set<string>();
+  const wt = String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  for (let i = 0; i < wt.length; i++) { let j = ''; for (let k = i; k < Math.min(wt.length, i + 4); k++) { j += wt[k]; joins.add(j); } }
   const hit = units.filter((u: any) => {
     const m = modelPart(u);
     if (!m || /^\d+$/.test(m)) return false; // a year is not a model (legacy data can put the year inside brand/model)
     if (COMMON_BRANDS.some((b: string) => compactOf(b) === m)) return false; // dirty model cell equal to a brand word (e.g. Kawasaki BMW / model BMW) is not a named model
-    return m.length >= 3 ? q.includes(m) : words.has(m);
+    return joins.has(m);
   });
   return hit.length ? hit : units;
 }

@@ -34,6 +34,13 @@ const GENERIC_WORDS = new Set([
   'let', 'see', 'look', 'like', 'help',
   // "pick up" / "pick-up" is a body type, never a model name; common request words likewise
   'pick', 'up', 'images', 'image', 'asked', 'ask', 'pictures', 'interested', 'cheaper', 'expensive',
+  // Real-chat filler and currency words: none of these names a model; they used to become fake
+  // "we don't have a Kawasaki Usd in stock" replies (Dec 21 audit).
+  'motorcycle', 'motorcycles', 'motorbike', 'motorbikes', 'scooter', 'scooters', 'moped', 'mopeds',
+  'atv', 'atvs', 'tricycle', 'tricycles', 'possible', 'find', 'near', 'same', 'pricing', 'priced',
+  'usd', 'us', 'dollar', 'dollars', 'euro', 'euros', 'gbp', 'aed', 'sar', 'naira', 'cedi', 'rand',
+  // Scooter / motorcycle brands we do not stock: a requested brand is not a 'missing model'.
+  'sym', 'kymco', 'vespa', 'piaggio', 'aprilia', 'ducati', 'triumph', 'harley', 'ktm', 'husqvarna', 'cfmoto', 'benelli',
 ]);
 
 export function normalize(s: unknown) {
@@ -47,7 +54,15 @@ function hasPhrase(q: string, phrase: string) {
   if (!phrase) return false;
   return new RegExp(`\\b${escapeRe(phrase)}\\b`).test(q);
 }
-const meaningful = (t: string) => t.length >= 3 && !GENERIC_WORDS.has(t) && !/^\d+$/.test(t);
+const SPEC_TOKEN = /^\d+(?:\.\d+)?(?:cc|ccm|hp|kw|kms?|kg|mm|cm|mi|miles?|litres?|liters?|cylinders?|gears?|seats?|seater|doors?|v)$/i;
+const meaningful = (t: string) => t.length >= 3 && !GENERIC_WORDS.has(t) && !/^\d+$/.test(t) && !SPEC_TOKEN.test(t);
+
+/** Every run of 1..4 adjacent query tokens, joined the way a compact vehicle field is written ("mt 09" -> "mt09"). */
+function tokenJoins(s: unknown) {
+  const ts = tokens(s); const out = new Set<string>();
+  for (let i = 0; i < ts.length; i++) { let j = ''; for (let k = i; k < Math.min(ts.length, i + 4); k++) { j += ts[k]; out.add(j); } }
+  return out;
+}
 
 /*
   Category separation. A motorcycle referral must never resolve to a car just because the brand
@@ -122,7 +137,7 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
     if (hit.length > 1) return { kind: 'candidates', list: hit.slice(0, 6), reason: 'stock_number' };
   }
 
-  const qCompact = compact(q);
+  const qJoins = tokenJoins(q);
   const qTokens = new Set(tokens(q));
   const year = yearIn(q);
   const wantCategory = categoryHint(q);
@@ -134,7 +149,8 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
 
     const phrase = (text: string) => !!text && hasPhrase(q, text);
     const tokenPart = (text: string) => tokens(text).some((t) => meaningful(t) && qTokens.has(t));
-    const compactPart = (text: string) => { const c = compact(text); return c.length >= 3 && meaningful(c) && qCompact.includes(c); };
+    // Whole-token joins only: a raw substring test matched Honda "Fit" inside "picture of it".
+    const compactPart = (text: string) => { const c = compact(text); return c.length >= 3 && meaningful(c) && qJoins.has(c); };
 
     const brandHit = phrase(brand) || tokenPart(brand);
     const modelHit = phrase(model) || tokenPart(model) || compactPart(model);

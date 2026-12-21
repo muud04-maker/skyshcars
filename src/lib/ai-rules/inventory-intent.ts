@@ -44,8 +44,13 @@ const TRANSMISSION = /\b(automatic|manual)\b/i;
 const FUEL = /\b(petrol|diesel|hybrid|electric|ev|gasoline)\b/i;
 const PRICE = /(?:\b(?:under|below|less than|max|maximum|up to|around|budget(?:\s+of)?)\b[^\d]{0,8})(\d[\d,\.]*)\s*(k\b)?|(\d[\d,\.]*)\s*(k\b)?\s*(?:max|maximum|budget)/i;
 const RANGE = /\b(?:between\s+|from\s+)?\$?(\d[\d,.]*)\s*(k\b)?\s*(?:-|–|—|\bto\b|\band\b)\s*\$?(\d[\d,.]*)\s*(k\b)?\b/i;
+// Dec 21 live failures: "$2000", "1800us", "for 2k" and "10 000" were not read as a budget.
+const CURRENCY = /(?:\$\s*|(?:usd|us\$|dollars?)\s*)(\d[\d,]*(?:\.\d+)?)\s*(k\b)?|(\d[\d,]*(?:\.\d+)?)\s*(k\b)?\s*(?:usd|us\$|dollars?|us\b)|(?:^|[\s(])(\d[\d,]*(?:\.\d+)?)\s*(k\b)(?=\s|$|[.,!?])/i;
 export function budgetRange(text: string){
-  const r = RANGE.exec(text);
+  // Space / NBSP-grouped thousands ("10 000") become "10,000" before the numeric parsing.
+  let t = String(text || '');
+  for (let i = 0; i < 3; i++) t = t.replace(/(\d)[ \u00a0\u202f](?=\d{3}(?:\D|$))/g, '$1,');
+  const r = RANGE.exec(t);
   if (r) {
     const a = Number(String(r[1] || '').replace(/,/g, '')) * (r[2] ? 1000 : 1);
     const b = Number(String(r[3] || '').replace(/,/g, '')) * (r[4] ? 1000 : 1);
@@ -54,10 +59,17 @@ export function budgetRange(text: string){
       if (!(lo >= 1980 && hi <= 2035)) return { minPrice: lo, maxPrice: hi };
     }
   }
-  const p = PRICE.exec(text);
-  if (!p) return null;
-  const maxPrice = Number(String(p[1] || p[3] || '').replace(/,/g, '')) * ((p[2] || p[4]) ? 1000 : 1);
-  return Number.isFinite(maxPrice) && maxPrice > 0 ? { minPrice: undefined, maxPrice } : null;
+  const p = PRICE.exec(t);
+  if (p) {
+    const maxPrice = Number(String(p[1] || p[3] || '').replace(/,/g, '')) * ((p[2] || p[4]) ? 1000 : 1);
+    if (Number.isFinite(maxPrice) && maxPrice > 0) return { minPrice: undefined, maxPrice };
+  }
+  const c = CURRENCY.exec(t);
+  if (c) {
+    const maxPrice = Number(String(c[1] || c[3] || c[5] || '').replace(/,/g, '')) * ((c[2] || c[4] || c[6]) ? 1000 : 1);
+    if (Number.isFinite(maxPrice) && maxPrice > 0) return { minPrice: undefined, maxPrice };
+  }
+  return null;
 }
 
 function findBrands(t: string, known: string[]) {
@@ -73,8 +85,13 @@ function findBrands(t: string, known: string[]) {
 }
 function findBrand(t: string, known: string[]) { return findBrands(t, known)[0] || null; }
 function brandLabel(brands: string[]) {
-  if (brands.length <= 1) return brands[0] || '';
-  return brands.slice(0, -1).join(', ') + ' and ' + brands[brands.length - 1];
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  // A dirty `brand` cell can contain another brand name ("Kawasaki Z1000" + "Kawasaki"). Show the
+  // specific one only instead of the nonsense label "Kawasaki Z1000 and Kawasaki".
+  const concise = brands.filter((b) => !brands.some((o) => o !== b && ` ${norm(o)} `.includes(` ${norm(b)} `)));
+  const use = concise.length ? concise : brands;
+  if (use.length <= 1) return use[0] || '';
+  return use.slice(0, -1).join(', ') + ' and ' + use[use.length - 1];
 }
 function parseYearRange(text: string) {
   const t = String(text || '');
@@ -121,7 +138,7 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
   if (body) return { kind: 'category', ...extra };
   if (moto) return { kind: 'category', ...extra };
   if (machinery) return { kind: 'category', ...extra };
-  if (wantsVehicle) return { kind: EXISTENCE.test(t) && !LISTING.test(t) ? 'exists' : 'list', ...years };
+  if (wantsVehicle) return { kind: EXISTENCE.test(t) && !LISTING.test(t) ? 'exists' : 'list', ...extra };
   const transmission = TRANSMISSION.exec(t)?.[1]?.toLowerCase();
   const fuel = FUEL.exec(t)?.[1]?.toLowerCase();
   if (transmission) return { kind: 'filter', transmission, ...years };
@@ -233,8 +250,8 @@ export function inventoryAnswer(intent: InventoryIntent, cars: InvCar[], lang: s
   // A body type we do not stock (e.g. "do you have pick up"): say so honestly and offer sourcing -
   // never "Let me confirm" and never "Yes, we have N vehicles".
   if (!n && intent.bodyType) return { text: T.bodyNo[L](intent.bodyType === 'pickup' ? 'pickup' : intent.bodyType.toUpperCase() === 'SUV' ? 'SUV' : intent.bodyType), needsStaff: false };
-  if (!n) return { text: T.exists[L](totalAi, 'vehicles'), needsStaff: false }; // can't narrow it: general answer
-  if (intent.kind === 'exists' && n === totalAi) return { text: T.exists[L](n, noun), needsStaff: false };
+  if (!n) return { text: L === 'en' ? `We don't currently have any ${noun} matching that request. Tell me another brand or budget and I'll check the current stock.` : T.exists[L](totalAi, 'vehicles'), needsStaff: false };
+  if (intent.kind === 'exists') return { text: T.exists[L](n, noun), needsStaff: false }; // 'exists' means the filtered class itself (e.g. 213 cars, not all 272 vehicles)
   const lines = cars.slice(0, 3).map((c) => `- ${carTitle(c)}${money(c) ? ` - ${money(c)}` : ''}${c.stock_no ? ` (${c.stock_no})` : ''}`);
   const head = intent.kind === 'brand' ? T.brandYes[L](n, String(intent.brand), noun) : T.matching[L](n, noun);
   return { text: `${head}\n${lines.join('\n')}\n${T.listTail[L]}`, needsStaff: false };

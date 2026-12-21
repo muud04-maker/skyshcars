@@ -25,7 +25,8 @@ const answer = (text, lang = 'en', fleet = FLEET) => {
 test('1/2. "Do you have cars?" is answered from the catalog and never holds', () => {
   const a = answer('Do you have cars?');
   assert.equal(a.inv.kind, 'exists');
-  assert.match(a.text, /Yes, we have 6/);
+  assert.equal(a.inv.category, 'car');
+  assert.match(a.text, /Yes, we have 5/);
   assert.equal(a.needsStaff, false, 'no hold for a grounded inventory question');
 });
 

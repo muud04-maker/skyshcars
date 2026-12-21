@@ -351,8 +351,20 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           availability answer. Queue it once per chat so a human can source it and mark it done.
         */
         const missingRaw = inv.kind === 'brand' ? unexplainedTokens(invText, matched as any) : [];
-        let missingModel = missingRaw.filter((t: string) => !/^(?:motorcycles?|motorbikes?|bikes?|scooters?|mopeds?|cars?|vehicles?|vans?|trucks?|suvs?|sedans?|tricycles?)$/i.test(t));
-        if (!missingModel.length && inv.kind === 'brand') { const mm = /\b([a-z]{1,5})[\s-]?(\d{2,4}[a-z]?)\b/i.exec(String(invText || '')); const num = mm ? Number(String(mm[2]).replace(/\D/g, '')) : 0; if (mm && !(num >= 1980 && num <= 2035) && !/^(?:need|want|have|looking|under|over|from|for|with|than|more|less|the)$/i.test(mm[1])) missingModel = [mm[1] + ' ' + mm[2]]; }
+        let missingModel = missingRaw.filter((t: string) => !/^(?:motorcycles?|motorbikes?|bikes?|scooters?|mopeds?|cars?|vehicles?|vans?|trucks?|suvs?|sedans?|tricycles?)$/i.test(t))
+          // Specs (300cc), currency words and filler are not model names (Dec 21 live failures).
+          .filter((t: string) => !/^\d+(?:\.\d+)?(?:cc|ccm|hp|kw|kms?|kg|mm|cm|mi|miles?|litres?|liters?|cylinders?|gears?|seats?|seater|doors?|v)$/i.test(t) && !/^(?:usd|us|dollars?|euros?|gbp|aed|sar|naira|cedi|rand|possible|find|near|same|pricing|priced)$/i.test(t));
+        if (!missingModel.length && inv.kind === 'brand') {
+          const mm = /\b([a-z]{1,5})[\s-]?(\d{2,4}[a-z]?)\b/i.exec(String(invText || ''));
+          const num = mm ? Number(String(mm[2]).replace(/\D/g, '')) : 0;
+          if (mm && !(num >= 1980 && num <= 2035) && !/^(?:need|want|have|looking|under|over|from|for|with|than|more|less|the)$/i.test(mm[1])) {
+            // Never call a model missing when a matched row already spells it out (live: GTR1400 was
+            // split into 'Gtr 1400' and answered with 'we don't have ...' while the very next line listed it).
+            const phrase = (mm[1] + mm[2]).toLowerCase();
+            const matchedHay = matched.map((v: any) => `${v.brand || ''} ${v.model || ''} ${v.trim_name || ''}`.toLowerCase().replace(/[^a-z0-9]/g, '')).join(' ');
+            if (!matchedHay.includes(phrase)) missingModel = [mm[1] + ' ' + mm[2]];
+          }
+        }
         if (missingModel.length && matched.length && inv.brand && lang === 'en') {
           const wanted = (inv.brand || '') + ' ' + missingModel.map((x: string) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ');
           await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 4, reason: `customer asked for ${wanted} - not in the current AI catalogue` }).catch(() => {});
