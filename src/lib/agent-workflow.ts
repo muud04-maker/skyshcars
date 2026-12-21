@@ -189,6 +189,17 @@ export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sa
   try { const sp=await import('./staff-playbook'); const refs=await sp.staffReferences(sharedQuery||'price discount shipping last price', undefined, 6); ownerSalesExamples=refs.map(r=>({customer:r.q,owner_reply:r.a})); if(!ownerSalesExamples.length) ownerSalesExamples=(await sp.recentStaffReferences(6)).map(r=>({customer:r.q,owner_reply:r.a})); } catch {}
   let partnerContext=''; try { partnerContext=await import('./partners').then(m=>m.partnerContextForSales(sharedQuery||'Ghana Tema shipping')).catch(()=>''); } catch {}
   let ownerKnowledge:any[]=[]; try { const k=await import('./knowledge'); ownerKnowledge=((await k.activeKnowledge(8, sharedQuery||'discount shipping price last price')) as any[]).map((x:any)=>({id:x.id,title:x.title,content:String(x.content||'').slice(0,1400),scope:x.scope||'general',version:x.version||1})); } catch {}
+  let verifiedInventory:any=null;
+  let businessPolicy:any=null;
+  try {
+    const cars:any[]=await import('./ai-catalog').then(m=>m.loadAiCars(400));
+    const groups:any={};
+    for(const c of cars){const k=String(c.category||'other'); (groups[k]??=[]).push(c);}
+    const summarize=(g:any[])=>({count:g.length,cheapest:g.slice().sort((a,b)=>Number(a.price_usd||1e12)-Number(b.price_usd||1e12)).slice(0,3).map((v:any)=>({stock:v.stock_no,title:[v.model_year,v.brand,v.model,v.trim_name].filter(Boolean).join(' '),price_usd:Number(v.price_usd||0)})),newest:g.slice().sort((a,b)=>new Date(b.created_at||0).getTime()-new Date(a.created_at||0).getTime()).slice(0,5).map((v:any)=>({stock:v.stock_no,title:[v.model_year,v.brand,v.model,v.trim_name].filter(Boolean).join(' '),price_usd:Number(v.price_usd||0)}))});
+    const stocks=[...new Set((sharedQuery.match(/\b(?:A\d{3,}|SC\d{3,}|SKY-[A-Z0-9-]{4,})\b/g)||[]).map(x=>x.toUpperCase()))].slice(0,20);
+    verifiedInventory={total:cars.length,by_category:Object.fromEntries(Object.entries(groups).map(([k,g]:any)=>[k,summarize(g)])),cited_stock_records:cars.filter((v:any)=>stocks.includes(String(v.stock_no||'').toUpperCase())).map((v:any)=>({stock:v.stock_no,title:[v.model_year,v.brand,v.model,v.trim_name].filter(Boolean).join(' '),price_usd:Number(v.price_usd||0),status:v.status,year:v.model_year,category:v.category}))};
+  } catch {}
+  try { businessPolicy=await import('./business-policy').then(m=>m.getBusinessPolicy()); } catch {}
   const negotiationPolicy=(await import('./negotiation-policy')).negotiationPolicyNote();
   return {
     job: job ? {
@@ -212,6 +223,8 @@ export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sa
     owner_sales_examples: ownerSalesExamples,
     owner_approved_knowledge: ownerKnowledge,
     negotiation_policy: negotiationPolicy,
+    business_policy: businessPolicy,
+    verified_inventory_snapshot: verifiedInventory,
     verified_partner_context: partnerContext,
   };
 }
