@@ -64,6 +64,8 @@ let checkpoint = { groupId: null, groupName: null, lastMessageId: null, lastMess
 let currentRun = null;
 let processLockFd = null;
 let shuttingDown = false;
+let pageRecoveryPending = false;
+let timersStarted = false;
 
 async function api(route, options = {}) {
   return fetch(base + route, {
@@ -76,10 +78,24 @@ async function api(route, options = {}) {
   });
 }
 
+const atomicWriteQueues = new Map();
 async function atomicJson(file, value) {
-  const temp = `${file}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  await fsp.writeFile(temp, JSON.stringify(value), { encoding: 'utf8', mode: 0o600 });
-  await fsp.rename(temp, file);
+  const data = JSON.stringify(value);
+  const previous = atomicWriteQueues.get(file) || Promise.resolve();
+  const next = previous.catch(() => {}).then(async () => {
+    const temp = file + '.' + process.pid + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
+    await fsp.writeFile(temp, data, { encoding: 'utf8', mode: 0o600 });
+    let lastError = null;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      try { await fsp.rename(temp, file); return; }
+      catch (error) { lastError = error; if (!['EPERM','EBUSY','EACCES'].includes(error?.code)) break; await new Promise(r => setTimeout(r, 120 * (attempt + 1))); }
+    }
+    try { await fsp.writeFile(file, data, { encoding: 'utf8', mode: 0o600 }); await fsp.unlink(temp).catch(() => {}); return; }
+    catch { await fsp.unlink(temp).catch(() => {}); throw lastError; }
+  });
+  atomicWriteQueues.set(file, next);
+  next.catch(() => {}).finally(() => { if (atomicWriteQueues.get(file) === next) atomicWriteQueues.delete(file); });
+  return next;
 }
 
 async function acquireProcessLock() {
@@ -567,11 +583,14 @@ client.on('ready', async () => {
   lastError = '';
   await heartbeat('online');
   await runSyncCycle('startup');
+  if (!timersStarted) {
+    timersStarted = true;
   setInterval(() => runSyncCycle('periodic').catch((error) => fail('Periodic synchronization failed:', error.message)), 10 * 60 * 1000);
   setInterval(() => reportGroupMembers().catch((error) => warn('Periodic group-member sync failed:', error.message)), 15 * 60 * 1000);
   if (READER_WINDOW_MINUTES > 0) {
     log(`Bounded reader window enabled: shutting down ${READER_WINDOW_MINUTES} minute(s) after ready.`);
     setTimeout(() => gracefulShutdown('window_complete'), READER_WINDOW_MINUTES * 60 * 1000);
+  }
   }
 });
 client.on('auth_failure', async (message) => {
@@ -713,6 +732,30 @@ client.on('message_create', async (message) => {
   }
 });
 
+async function recoverDetachedFrame(reason) {
+  if (pageRecoveryPending || shuttingDown) return;
+  pageRecoveryPending = true;
+  try {
+    warn('WhatsApp Web frame detached; reloading the page to recover:', reason);
+    lastError = 'detached frame - recovering';
+    await heartbeat('online').catch(() => {});
+    const page = client.pupPage;
+    if (!page || page.isClosed()) throw new Error('No open WhatsApp page to reload.');
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+    await new Promise((resolve) => setTimeout(resolve, 10000));
+    await page.waitForFunction(() => typeof window.WWebJS !== 'undefined', { timeout: 60000 }).catch(() => {});
+    log('WhatsApp Web page reloaded after a detached frame; retrying sync.');
+    lastError = '';
+    await heartbeat('online').catch(() => {});
+    setTimeout(() => { runSyncCycle('recovery').catch((e) => warn('Recovery sync failed:', e.message)); }, 1000);
+  } catch (error) {
+    fail('Detached-frame recovery reload failed:', error?.message || error);
+    lastError = 'detached_frame_recovery_failed: ' + String(error?.message || error);
+    setTimeout(() => { pageRecoveryPending = false; recoverDetachedFrame('retry').catch(() => {}); }, 60000);
+    return;
+  } finally { pageRecoveryPending = false; }
+}
+
 async function catchUp(source = 'scheduled') {
   if (!allowed.length) {
     await refreshConfig();
@@ -739,6 +782,7 @@ async function catchUp(source = 'scheduled') {
       lastError = `catch_up: ${error.message}`;
       if (currentRun) currentRun.error = `Catch-up failed: ${error.message}`;
       warn(`Could not catch up ${group.name}:`, error.message);
+      if (/detached/i.test(String(error.message || ''))) recoverDetachedFrame(String(error.message || '')).catch(() => {});
     }
   }
 }

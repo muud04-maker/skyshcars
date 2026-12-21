@@ -84,7 +84,7 @@ export async function touchGroup(groupName:string,messageId?:string|null,groupId
   await ensureGroupReaderSchema();
   const n=String(groupName||'').trim(),gid=String(groupId||'').trim();
   await db().execute(`UPDATE whatsapp_group_sources SET last_seen_at=NOW(),last_message_id=COALESCE(?,last_message_id),
-    group_external_id=COALESCE(NULLIF(group_external_id,''),NULLIF(?,''))
+    group_external_id=COALESCE(group_external_id, ?)
     WHERE enabled=1 AND ((group_external_id<>'' AND group_external_id=?) OR ((group_external_id IS NULL OR group_external_id='') AND LOWER(group_name)=LOWER(?)))`,
     [messageId||null,gid,gid,n]);
 }
