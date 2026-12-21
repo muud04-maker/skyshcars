@@ -356,12 +356,14 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         if (missingModel.length && inv.brand && lang === 'en') {
           const wanted = (inv.brand || '') + ' ' + missingModel.map((x: string) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ');
           await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 4, reason: `customer asked for ${wanted} - not in the current AI catalogue` }).catch(() => {});
-          const lines = matched.slice(0, 3).map((v: any) => `- ${carTitle(v)}${money(v.price_usd) ? ` - ${money(v.price_usd)}` : ''}${v.stock_no ? ` (${v.stock_no})` : ''}`).join('\n');
+          const bikeLike = !inv.category && missingModel.some((x: string) => { const n = Number(String(x).replace(/\D/g, '')); return n >= 50 && n <= 1800; });
+          const altMatched = bikeLike ? (matched.filter((c: any) => String(c.category || '') === 'motorcycle').length ? matched.filter((c: any) => String(c.category || '') === 'motorcycle') : matched) : matched;
+          const lines = altMatched.slice(0, 3).map((v: any) => `- ${carTitle(v)}${money(v.price_usd) ? ` - ${money(v.price_usd)}` : ''}${v.stock_no ? ` (${v.stock_no})` : ''}`).join('\n');
           const range = inv.minPrice != null && inv.maxPrice != null ? ` between ${Number(inv.minPrice).toLocaleString('en-US')} and ${Number(inv.maxPrice).toLocaleString('en-US')}` : inv.maxPrice != null ? ` under ${Number(inv.maxPrice).toLocaleString('en-US')}` : '';
           const text = matched.length
             ? `We don't currently have a ${wanted} in stock.${range ? ` In your budget${range}, we have these ${inv.brand} options:` : ` Here are some ${inv.brand} options we have:`}\n${lines}\n\nWould you like details or photos of one of these?`
             : `We don't currently have a ${wanted} in stock${range ? ` and no other ${inv.brand} in that budget` : ''}. Tell me your budget or another model and I will check the current stock.`;
-          return { text, lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: matched.slice(0, 3).map((c: any) => carTitle(c)), needsStaff: null };
+          return { text, lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: altMatched.slice(0, 3).map((c: any) => carTitle(c)), needsStaff: null };
         }
         if (!matched.length && inv.kind === 'brand' && inv.brand) {
           await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 4, reason: `customer asked for ${inv.brand} - not in the current AI catalogue` }).catch(() => {});

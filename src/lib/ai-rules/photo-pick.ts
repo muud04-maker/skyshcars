@@ -42,6 +42,8 @@ export function namedSpecificModel(brandUnits: any[], modelUnits: any[]) {
   return modelUnits.length > 0 && modelUnits.length < brandUnits.length && sameModel(modelUnits);
 }
 
+import { COMMON_BRANDS } from './inventory-intent';
+
 const compactOf = (s: unknown) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** The model part of a unit's display title ("2018 Yamaha MT-09" -> "mt09"). */
@@ -66,6 +68,7 @@ export function narrowToNamedModel<T>(units: T[], text: string): T[] {
   const hit = units.filter((u: any) => {
     const m = modelPart(u);
     if (!m || /^\d+$/.test(m)) return false; // a year is not a model (legacy data can put the year inside brand/model)
+    if (COMMON_BRANDS.some((b: string) => compactOf(b) === m)) return false; // dirty model cell equal to a brand word (e.g. Kawasaki BMW / model BMW) is not a named model
     return m.length >= 3 ? q.includes(m) : words.has(m);
   });
   return hit.length ? hit : units;
