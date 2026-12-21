@@ -202,6 +202,15 @@ export async function vehicleMediaForMessage(text: string, conversationId?: numb
     if (cur && vehicles.some((v: any) => Number(v.id) === Number(cur.id)) && vehicles.length > 1 && !narrowByYear(vehicles, text, priorCustomer).length) vehicles = [cur];
     if (!vehicles.length && cur && refersToCurrentCar(text)) vehicles = [cur];
   }
+  // Bare “send photos” after a shortlist: use the stock numbers from that shortlist automatically.
+  if (!vehicles.length && recentContext) {
+    const listedStocks = [...new Set((recentContext.match(/\bA\d{3,}\b/g) || []).map((x: string) => x.toUpperCase()))].slice(0, 3);
+    if (listedStocks.length) {
+      const listed = await findVehicles(listedStocks.join(' ')).catch(() => [] as any[]);
+      if (listed.length) vehicles = [listed.find((v: any) => Number(v.exact_photo_count || 0) > 0) || listed[0]];
+    }
+  }
+
   /*
     Phase 4 item 9: the customer asked for photos but named no vehicle. Instead of asking "which one?"
     (or offering a unit we cannot show), show a real photo-backed option FROM THE CATALOG - and it must

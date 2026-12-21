@@ -350,14 +350,16 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           Brief items 58/73: a named brand/model we do not stock is a SOURCING request, not an
           availability answer. Queue it once per chat so a human can source it and mark it done.
         */
-        const missingModel = inv.kind === 'brand' ? unexplainedTokens(invText, matched as any) : [];
+        const missingRaw = inv.kind === 'brand' ? unexplainedTokens(invText, matched as any) : [];
+        let missingModel = missingRaw.filter((t: string) => !/^(?:motorcycles?|motorbikes?|bikes?|scooters?|mopeds?|cars?|vehicles?|vans?|trucks?|suvs?|sedans?|tricycles?)$/i.test(t));
+        if (!missingModel.length && inv.kind === 'brand') { const mm = /\b([a-z]{1,5})[\s-]?(\d{2,4}[a-z]?)\b/i.exec(String(invText || '')); const num = mm ? Number(String(mm[2]).replace(/\D/g, '')) : 0; if (mm && !(num >= 1980 && num <= 2035) && !/^(?:need|want|have|looking|under|over|from|for|with|than|more|less|the)$/i.test(mm[1])) missingModel = [mm[1] + ' ' + mm[2]]; }
         if (missingModel.length && inv.brand && lang === 'en') {
-          const wanted = `${inv.brand} ${missingModel.join(' ')}`.replace(/\b\w/g, (ch: string) => ch.toUpperCase());
+          const wanted = (inv.brand || '') + ' ' + missingModel.map((x: string) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ');
           await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 4, reason: `customer asked for ${wanted} - not in the current AI catalogue` }).catch(() => {});
           const lines = matched.slice(0, 3).map((v: any) => `- ${carTitle(v)}${money(v.price_usd) ? ` - ${money(v.price_usd)}` : ''}${v.stock_no ? ` (${v.stock_no})` : ''}`).join('\n');
           const range = inv.minPrice != null && inv.maxPrice != null ? ` between ${Number(inv.minPrice).toLocaleString('en-US')} and ${Number(inv.maxPrice).toLocaleString('en-US')}` : inv.maxPrice != null ? ` under ${Number(inv.maxPrice).toLocaleString('en-US')}` : '';
           const text = matched.length
-            ? `We don't currently have a ${wanted} in stock.${range ? ` In your budget${range}, we have these ${inv.brand} options:` : ' Here are some ${inv.brand} options we have:'}\n${lines}\n\nWould you like details or photos of one of these?`
+            ? `We don't currently have a ${wanted} in stock.${range ? ` In your budget${range}, we have these ${inv.brand} options:` : ` Here are some ${inv.brand} options we have:`}\n${lines}\n\nWould you like details or photos of one of these?`
             : `We don't currently have a ${wanted} in stock${range ? ` and no other ${inv.brand} in that budget` : ''}. Tell me your budget or another model and I will check the current stock.`;
           return { text, lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: matched.slice(0, 3).map((c: any) => carTitle(c)), needsStaff: null };
         }
