@@ -11,7 +11,13 @@ export type BurstMsg = { type: string; words: string; referral?: boolean };
 export type ReplyDecision = { reply: boolean; reason: string };
 
 export function weAskedQuestion(lastOutbound?: string | null) {
-  return /[?؟]/.test(String(lastOutbound || ''));
+  const t = String(lastOutbound || '');
+  if (/[?؟]/.test(t)) return true;
+  // Sales prompts often end in a period after links/photos; still treat clear requests for info as a question.
+  return /\b(?:tell me|let me know|send me|which|what type|what kind|what brand|would you|do you|did you|are you|can you|could you|please (?:tell|share|confirm|choose)|choose|confirm)\b/i.test(t)
+    || /\b(?:dites|dis-moi|quel|quelle|combien|voulez|souhaitez|envoyez|confirmez|êtes-vous|avez-vous)\b/i.test(t)
+    || /(?:ما|ماذا|هل|كم|أي|اي|قل لي|اخبرني|أخبرني|ارسل|أرسل|اختر|تريد|تريدين|تحتاج)/.test(t)
+    || /\b(?:maxaad|mee|ma |miisaanka|dooro|sheeg)\b/i.test(t);
 }
 
 export function decideReply(input: { burst: BurstMsg[]; firstContact: boolean; lastOutbound?: string | null; recentOutbound?: string[]; recipient?: string }): ReplyDecision {

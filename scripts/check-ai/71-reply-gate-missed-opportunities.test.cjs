@@ -16,3 +16,13 @@ test('a photo caption after a question does not erase the question',()=>{
   assert.equal(d.reply,true); assert.equal(d.reason,'answer_to_our_question');
   assert.equal(rp.decideReply({burst:[{type:'text',words:'thanks'}],firstContact:false,lastOutbound:'[Sent exact photos]',recentOutbound:['هل تريد هذه الدراجة؟','[Sent exact photos]']}).reply,false);
 });
+
+
+test('imperative and French/Arabic questions still count as asked',()=>{
+  const rp=load('ai-rules/reply-policy.js');
+  assert.equal(rp.weAskedQuestion('Tell me your budget or preferred brand and I will narrow it down.'),true);
+  assert.equal(rp.weAskedQuestion('Dites-nous votre budget approximatif et la ville de destination.'),true);
+  assert.equal(rp.weAskedQuestion('ما هو نوع الدراجة التي تريدها؟'),true);
+  assert.equal(rp.weAskedQuestion('Thank you for choosing Sky Cars.'),false);
+  assert.equal(rp.decideReply({burst:[{type:'text',words:'500000 Fca'}],firstContact:false,lastOutbound:'Tell me your budget or preferred brand and I will narrow it down.'}).reply,true);
+});
