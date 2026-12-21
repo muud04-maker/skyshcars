@@ -43,7 +43,7 @@ export type EngineDeps = {
   unlock(id: number, token: string): Promise<void>;
   getState(id: number): Promise<{ answered_through_id: number; ai_paused_until: number | null }>;
   lastAnsweredOutboundId(id: number): Promise<number>;
-  burst(id: number, afterId: number): Promise<BurstRow[]>;
+  burst(id: number, afterId: number, ignoreStale?: boolean): Promise<BurstRow[]>;
   referralIds(ids: number[]): Promise<Set<number>>;
   isFirstContact(conv: Conv, firstBurstId: number): Promise<boolean>;
   lastOutboundBody(id: number, beforeId: number): Promise<string | null>;
@@ -113,7 +113,7 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       }
       let afterId = state.answered_through_id;
       if (opts.force) afterId = Math.min(afterId, await deps.lastAnsweredOutboundId(conversationId));
-      const burst = await deps.burst(conversationId, afterId);
+      const burst = await deps.burst(conversationId, afterId, !!opts.force);
       if (!burst.length) { result = { status: 'skipped', reason: 'nothing_new' }; break; }
       // Turn-based safety: the AI may only speak when the latest CUSTOMER message is newer than the
       // latest outbound (AI or human). A staff reply therefore silences the AI until the customer

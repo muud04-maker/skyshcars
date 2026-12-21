@@ -31,8 +31,8 @@ const deps: EngineDeps = {
   unlock: (id, t) => unlock(id, t),
   getState: async id => { const s = await getState(id); return { answered_through_id: s.answered_through_id, ai_paused_until: s.ai_paused_until ? s.ai_paused_until.getTime() : null }; },
   lastAnsweredOutboundId: async id => Number((await one<any>(`SELECT MAX(id) id FROM messages WHERE conversation_id=? AND direction='outbound' AND sender IN ('ai','human')`, [id]))?.id || 0),
-  burst: async (id, afterId) => (await rows<any>(`SELECT id,message_type,body,external_message_id FROM messages
-      WHERE conversation_id=? AND sender='customer' AND direction='inbound' AND id>? AND created_at >= (NOW() - INTERVAL ${STALE_HOURS} HOUR)
+  burst: async (id, afterId, ignoreStale=false) => (await rows<any>(`SELECT id,message_type,body,external_message_id FROM messages
+      WHERE conversation_id=? AND sender='customer' AND direction='inbound' AND id>? ${ignoreStale ? '' : `AND created_at >= (NOW() - INTERVAL ${STALE_HOURS} HOUR)`}
       ORDER BY id ASC LIMIT 20`, [id, afterId])).map(r => ({ ...r, id: Number(r.id) })),
   referralIds: async ids => {
     if (!ids.length) return new Set<number>();
