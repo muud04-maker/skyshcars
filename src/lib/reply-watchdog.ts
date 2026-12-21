@@ -34,6 +34,7 @@ export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes
     SELECT s.conversation_id, c.mode, c.customer_id, c.archived_at,
       COALESCE(s.needs_staff,0) needs_staff, s.needs_staff_reason, s.paused_by, s.ai_paused_until,
       s.pending_ai_reply_at, s.lock_until, li.id last_inbound_id, li.created_at last_inbound_at,
+      (SELECT COALESCE(MAX(mo.id),0) FROM messages mo WHERE mo.conversation_id=c.id AND mo.sender IN ('ai','human') AND mo.direction='outbound') last_outbound_id,
       LEFT(COALESCE(li.body,''), 500) last_inbound_body,
       TIMESTAMPDIFF(MINUTE, li.created_at, NOW()) waiting_minutes
     FROM conversation_state s
@@ -77,7 +78,8 @@ export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes
       if (opts.dryRun) { results.push({ conversation_id: id, action: 'would_remind', attempts, waiting_minutes: r.waiting_minutes, last_inbound_id: lastId }); continue; }
       // Only a Supervisor hold may pause a customer. Generic AI guard flags are retried.
       await db().execute("UPDATE conversations SET mode='ai' WHERE id=? AND mode='human'", [id]).catch(() => null);
-      await db().execute(`UPDATE conversation_state SET needs_staff=0,needs_staff_reason=NULL,needs_staff_at=NULL,ai_paused_until=NULL,paused_by=NULL WHERE conversation_id=?`, [id]);
+      await db().execute(`UPDATE conversation_state SET needs_staff=0,needs_staff_reason=NULL,needs_staff_at=NULL,ai_paused_until=NULL,paused_by=NULL,
+        answered_through_id=? WHERE conversation_id=?`, [Math.max(0, Number(r.last_outbound_id || 0)), id]);
       const attemptNo = attempts + 1;
       await db().execute(`INSERT INTO reply_watchdog_state(conversation_id,last_inbound_id,attempts,status) VALUES(?,?,1,'queued')
         ON DUPLICATE KEY UPDATE attempts=attempts+1,status='queued'`, [id, lastId]);

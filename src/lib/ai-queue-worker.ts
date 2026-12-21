@@ -17,7 +17,7 @@ const MAX_ATTEMPTS = 3;
 
 export async function processDueAiReplies(limit = 25) {
   const due = await rows<any>(`SELECT s.conversation_id, s.ai_paused_until, UNIX_TIMESTAMP(s.last_staff_at) staff_at,
-      COALESCE(s.pending_attempts,0) attempts, c.mode, c.archived_at,
+      COALESCE(s.pending_attempts,0) attempts, s.pending_generation, c.mode, c.archived_at,
       (SELECT COALESCE(MAX(m.id),0) FROM messages m WHERE m.conversation_id=c.id AND m.sender='customer' AND m.direction='inbound') last_inbound,
       (SELECT COALESCE(MAX(m.id),0) FROM messages m WHERE m.conversation_id=c.id AND m.sender IN ('ai','human') AND m.direction='outbound') last_outbound,
       (SELECT UNIX_TIMESTAMP(MAX(m.created_at)) FROM messages m WHERE m.conversation_id=c.id AND m.sender='customer' AND m.direction='inbound') last_inbound_at
@@ -40,7 +40,7 @@ export async function processDueAiReplies(limit = 25) {
         results.push({ conversation_id: id, action: 'cancelled', reason: verdict.reason });
         continue;
       }
-      const res: any = await runReplyEngine(id, { trigger: 'sweep' }).catch((e) => ({ status: 'failed', reason: String(e?.message || e) }));
+      const res: any = await runReplyEngine(id, { trigger: 'sweep', force: String(r.pending_generation || '').startsWith('reply-watchdog-') }).catch((e) => ({ status: 'failed', reason: String(e?.message || e) }));
       if (res?.status === 'failed') {
         const attempts = Number(r.attempts || 0) + 1;
         await recordAiQueueAttempt(id, `failed (attempt ${attempts}): ${String(res?.reason || 'error').slice(0, 120)}`, attempts);
