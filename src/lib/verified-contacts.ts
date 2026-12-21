@@ -297,7 +297,7 @@ export async function recordVerifiedContactInbound(contact:any, m:any, conversat
   const latest = recent[0] || null;
   const textless = recent.find((b:any)=>Number(b.with_text)===0) || null;
   if (likesStart) target = textless || null;
-  else if (hasMedia && !text) target = textless || null;
+  else if (hasMedia && !text) target = textless || latest || null;
   else if (hasMedia && latest && Number(latest.with_text)===0) target = latest;
   else target = latest || null;
   if (!target) {
