@@ -128,7 +128,7 @@ export async function savePartner(input:PartnerInput,actor:string){
   if(id){
     await db().execute(`UPDATE skycars_partners SET name=?,company=?,partner_type=?,contact_person=?,phone=?,whatsapp=?,
       email=?,country=?,city=?,service_countries=?,categories=?,brands=?,ports=?,languages=?,customer_summary=?,
-      private_notes=?,share_contact=?,active=?,verified_at=NOW(),updated_by=? WHERE id=?`,[...values,actor,id]);
+      private_notes=?,share_contact=?,active=?,verified_at=NOW(),updated_by=? WHERE id=?`,[...values.slice(0,-1),actor,id]);
     return {ok:true,id};
   }
   const [r]:any=await db().execute(`INSERT INTO skycars_partners(name,company,partner_type,contact_person,phone,whatsapp,
@@ -179,4 +179,57 @@ export async function partnerContextForSales(query:string){
     contact:row.share_contact?{phone:row.phone||null,whatsapp:row.whatsapp||null,email:row.email||null}:null,
   }));
   return ` VERIFIED PARTNER DIRECTORY (use only matching facts; never reveal private contacts, internal notes, supplier prices or identities not marked public): ${JSON.stringify(safe)}. If contact is null, say the Sky Cars team can arrange the introduction; do not invent a number.`;
+}
+
+const SHIPPING_COUNTRY_ALIASES: Record<string,string[]> = {
+  'democratic republic of the congo': ['democratic republic of the congo','democratic republic of congo','dr congo','dr. congo','drc','congo kinshasa','congo-kinshasa'],
+  'republic of the congo': ['republic of the congo','republic of congo','congo brazzaville','congo-brazzaville','brazzaville'],
+  'sierra leone': ['sierra leone'], 'ghana': ['ghana'], 'cameroon': ['cameroon'], 'gabon': ['gabon'], 'nigeria': ['nigeria'],
+};
+function shippingCountryHit(q: string, country: unknown) {
+  const c = String(country || '').trim().toLowerCase(); if (!c) return false;
+  if (q.includes(c)) return true;
+  const aliases = SHIPPING_COUNTRY_ALIASES[c] || [];
+  return aliases.some(a => new RegExp('(?:^|[^a-z])' + a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:[^a-z]|$)','i').test(q));
+}
+
+/**
+ * Owner-provided shipping partner selection — city first, then country.
+ * Returns a prompt note that names at most ONE partner, or asks the city when a country has several contacts.
+ */
+export async function shippingPartnerContextForSales(query: string, opts: { category?: string | null } = {}) {
+  await ensurePartnerSchema();
+  const all = (await rows<any>("SELECT * FROM skycars_partners WHERE active=1 AND partner_type='shipping' ORDER BY country,name LIMIT 300")).map(normalizeRow)
+    .filter((p:any)=>p.share_contact && p.phone);
+  if (!all.length) return '';
+  const q = clean(query, 4000).toLowerCase();
+  const byCity = all.filter((p:any)=>p.city && q.includes(String(p.city).toLowerCase()));
+  const byCountry = all.filter((p:any)=>shippingCountryHit(q, p.country));
+  const pool = byCity.length ? byCity : byCountry;
+  if (!pool.length) {
+    if (/\bcongo\b/i.test(q)) return " SHIPPING PARTNER SELECTION: the customer said Congo, which can be the Republic of the Congo (Brazzaville) or the Democratic Republic of the Congo (Kinshasa). Ask ONE short question which country/city they mean before naming any partner.";
+    return '';
+  }
+  // Capability: all current owner-provided contacts cover both cars and motorcycles. Prefer a category match if categories are recorded.
+  let candidates = pool;
+  const cat = opts.category === 'motorcycle' || opts.category === 'car' ? opts.category : null;
+  if (cat) { const withCat = candidates.filter((p:any)=>p.categories_list.includes(cat)); if (withCat.length) candidates = withCat; }
+  if (candidates.length > 1) {
+    const cities = [...new Set(candidates.map((p:any)=>p.city).filter(Boolean))];
+    if (byCity.length) {
+      // Several contacts for the same city is unexpected: prefer the owner-verified one (all are owner-provided).
+      candidates = candidates.slice(0, 1);
+    } else if (cities.length > 1) {
+      const where = String(candidates[0].country || '');
+      return " SHIPPING PARTNER SELECTION: the customer is in " + where + ", but this country has several owner-provided contacts (" + cities.join(' / ') + "). Do not name a partner yet: ask ONE short question which city they are in, then use that city's contact.";
+    } else {
+      candidates = candidates.slice(0, 1);
+    }
+  }
+  const p = candidates[0];
+  if (!p || !p.phone) return '';
+  const contact = p.contact_person || p.name;
+  const place = [p.city, p.country].filter(Boolean).join(', ');
+  return ' VERIFIED SHIPPING PARTNER FOR THIS CUSTOMER\'S LOCATION — recommend ONLY this one contact: ' + JSON.stringify({ name: p.name, contact: contact, city: p.city || null, country: p.country || null, phone: p.phone, coverage: p.service_countries_list, categories: p.categories_list }) +
+    '. Reply guidance: tell the customer they can contact ' + contact + ' on ' + p.phone + ' for shipping to ' + place + ' and should confirm the shipping cost and arrangements directly with them. Never name a different partner, never guarantee the partner\'s price, services, legitimacy or delivery dates.';
 }

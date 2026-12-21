@@ -187,7 +187,7 @@ export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sa
   const sharedQuery = [job?.question, job?.title, (customer as any)?.country, ...messages.slice(-5).map((m:any)=>String(m.body||''))].filter(Boolean).join(' ').slice(0, 2000);
   let ownerSalesExamples:any[]=[];
   try { const sp=await import('./staff-playbook'); const refs=await sp.staffReferences(sharedQuery||'price discount shipping last price', undefined, 6); ownerSalesExamples=refs.map(r=>({customer:r.q,owner_reply:r.a})); if(!ownerSalesExamples.length) ownerSalesExamples=(await sp.recentStaffReferences(6)).map(r=>({customer:r.q,owner_reply:r.a})); } catch {}
-  let partnerContext=''; try { partnerContext=await import('./partners').then(m=>m.partnerContextForSales(sharedQuery||'Ghana Tema shipping')).catch(()=>''); } catch {}
+  let partnerContext=''; try { partnerContext=await import('./partners').then(m=>m.shippingPartnerContextForSales(sharedQuery||'')).catch(()=>''); } catch {}
   let ownerKnowledge:any[]=[]; try { const k=await import('./knowledge'); ownerKnowledge=((await k.activeKnowledge(8, sharedQuery||'discount shipping price last price')) as any[]).map((x:any)=>({id:x.id,title:x.title,content:String(x.content||'').slice(0,1400),scope:x.scope||'general',version:x.version||1})); } catch {}
   let verifiedInventory:any=null;
   let businessPolicy:any=null;

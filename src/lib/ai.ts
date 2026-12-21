@@ -575,7 +575,7 @@ export async function salesReply(text: string, conversationId?: number, photoPla
   const agentGuidance = await agentControlModule?.activeAgentGuidance('sales',{conversationId}).catch(()=>[]) || [];
   const appliedGuidanceIds = agentGuidance.map((item:any)=>Number(item.id)).filter((id:number)=>Number.isSafeInteger(id)&&id>0);
   const workCustomerPlan = conversationId ? await import('./agent-control').then(m=>m.customerWorkGuidance(Number(conversationId))).catch(()=>'') : '';
-  const partnerNote = await import('./partners').then(m=>m.partnerContextForSales(`${text} ${pack.prefsLine} ${transcript.slice(-1200)}`)).catch(()=>'');
+  const partnerNote = await import('./partners').then(m=>m.shippingPartnerContextForSales(`${text} ${pack.prefsLine} ${transcript.slice(-1200)} ${JSON.stringify((facts as any)?.known_slots||{})} ${String((customer as any)?.country||'')}`)).catch(()=>'');
   const activeAds = await import('./ad-campaigns').then(m=>m.recentActiveAdContext(8)).catch(()=>[]);
   const fxNote = await import('./fx-rates').then(m => m.fxContextForSales()).catch(() => '');
   const negotiationNote = (await import('./negotiation-policy')).negotiationPolicyNote();

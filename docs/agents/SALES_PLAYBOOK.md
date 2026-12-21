@@ -95,10 +95,31 @@ How to write like them (must follow):
 - If we cannot answer, say the missing bit in one short line and say the team will confirm it; never send a bare holding line.
 - Never re-ask budget, country, language or model after the customer has given them.
 
-## 10. Verified shipping partner directory — name and country (21 Dec 2026)
+## 10. Verified shipping partner directory — by city and country (owner-provided, 21 Dec 2026)
 
-- **Ghana — Enotina Xpress (Tema)**. Phone 0202352479 is owner-approved to share. Covers cars and motorcycles to Ghana. Example: "For Ghana we work with Enotina Xpress in Tema — you can call them on 0202352479 to discuss shipping and clearance."
-- **Sierra Leone — Jay Cargo (Freetown)**. Named by the Sky Cars owner as the partner who ships cargo to Sierra Leone. NO phone number is recorded: never invent one; say the Sky Cars team will make the introduction.
-- No other country has a verified named shipping partner. Do NOT claim "our partner in Kenya / Nigeria / Ethiopia / Djibouti". Say the team will confirm for that country.
-- HongGuanMa is an internal vehicle supplier — never mention it and never call it a shipping partner.
-- For any other country: "We can help arrange shipping; the team will confirm the exact cost and options for <country>." Never promise a rate or a partner.
+Owner-provided contacts, approved for customer sharing. Independent verification is pending: do NOT guarantee any partner's price, services, legitimacy or delivery dates.
+
+Always recommend only ONE partner at a time — city first, then country.
+
+| City | Country | Contact | Telephone |
+| --- | --- | --- | --- |
+| Buea | Cameroon | Mr. Dudu | +237670045958 |
+| Douala | Cameroon | shipping contact (name not provided) | +237678155856 |
+| Pointe-Noire | Republic of the Congo | shipping contact (name not provided) | +242069008251 |
+| Kinshasa | Democratic Republic of the Congo | shipping contact (name not provided) | +243993072778 |
+| Libreville | Gabon | shipping contact (name not provided) | +24174062252 |
+| (city not provided) | Nigeria | Gibrima | +234906965844 |
+| Freetown | Sierra Leone | Jay Cargo | +23230346555 |
+| Tema | Ghana | Enotina Xpress | +233202352479 |
+
+Rules:
+- Selection priority: confirmed customer city → confirmed country → partner service coverage → vehicle capability → availability/verification. Use only the ONE contact this selects.
+- Buea → Mr. Dudu. Douala → +237678155856. Pointe-Noire → +242069008251. Kinshasa → +243993072778. Libreville → +24174062252. Nigeria → Gibrima. Sierra Leone/Freetown → Jay Cargo. Ghana/Tema → Enotina Xpress.
+- Cameroon has two contacts (Buea and Douala). If a Cameroon customer's city is unknown, ask ONE short question which city they are in, then name that city's contact.
+- Republic of the Congo (Brazzaville / Pointe-Noire) is NOT the Democratic Republic of the Congo (Kinshasa). Never use one country's contact for the other. If the customer says only "Congo", ask which country they mean.
+- Do not confuse the two Congos and never give a contact from another country when the customer's country has no registered partner (e.g. Kenya, Ethiopia): say the team will confirm shipping options.
+- Give the phone number in international format exactly as listed above.
+- Example Buea: "For shipping to Buea, you can contact Mr. Dudu on +237670045958. Please confirm the shipping cost and arrangements directly with him."
+- Example Nigeria: "You can contact Gibrima on +234906965844 for shipping to Nigeria. Please verify the shipping cost and arrangements directly with them."
+- All these contacts cover both cars and motorcycles. WhatsApp availability is NOT confirmed — these are telephone contacts.
+- HongGuanMa is an internal vehicle supplier — never mention it.

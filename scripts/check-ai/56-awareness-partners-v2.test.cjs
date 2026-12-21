@@ -73,10 +73,10 @@ test('partner directory is verified, admin-only and hides private contacts from 
   assert.match(partners,/share_contact/);
   assert.match(partners,/private_notes/);
   assert.match(partners,/contact:row\.share_contact/);
-  assert.match(partners,/partnerContextForSales/);
+  assert.match(partners,/shippingPartnerContextForSales|partnerContextForSales/);
   assert.match(route,/adminDenied\(\)/);
   assert.match(page,/isAdmin\(\)/);
-  assert.match(read('src/lib/ai.ts'),/partnerContextForSales/);
+  assert.match(read('src/lib/ai.ts'),/shippingPartnerContextForSales|partnerContextForSales/);
 });
 
 test('homepage exposes real machinery and vehicle extraction recognizes machinery prices',()=>{
