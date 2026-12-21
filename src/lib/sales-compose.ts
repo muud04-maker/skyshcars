@@ -95,6 +95,16 @@ export function referralNote(i: ComposeIn) {
   if (!i.referral) return '';
   const v: any = i.referralVehicle;
   if (!v) {
+    const cs: any[] = Array.isArray(i.referralCandidates) ? i.referralCandidates : [];
+    if (cs.length) {
+      const lines = cs.slice(0, 8).map((c: any) => {
+        const title = [c.model_year, c.brand, c.model, c.trim_name].filter(Boolean).join(' ');
+        const price = Number(c.price_usd) > 0 ? ' — $' + Number(c.price_usd).toLocaleString('en-US') : '';
+        const stock = c.stock_no ? ' (stock ' + c.stock_no + ')' : '';
+        return '- ' + title + price + stock;
+      }).join('\n');
+      return ' The customer arrived by tapping our shared Facebook advertisement. The verified vehicles featured in that ad are:\n' + lines + '\nAcknowledge the ad and show these options; NEVER say the ad details did not come through. Ask which of these vehicles they want to explore. Do not assume one model was meant. Use only their verified prices, years and stock above, and do not invent discounts or shipping.';
+    }
     const h: any = i.referralHint || {};
     const known = carTitle({ model_year: h.year || null, brand: h.brand || null, model: h.model || null });
     if (h.brand || h.model) {
@@ -347,8 +357,8 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           const lines = matched.slice(0, 3).map((v: any) => `- ${carTitle(v)}${money(v.price_usd) ? ` - ${money(v.price_usd)}` : ''}${v.stock_no ? ` (${v.stock_no})` : ''}`).join('\n');
           const range = inv.minPrice != null && inv.maxPrice != null ? ` between ${Number(inv.minPrice).toLocaleString('en-US')} and ${Number(inv.maxPrice).toLocaleString('en-US')}` : inv.maxPrice != null ? ` under ${Number(inv.maxPrice).toLocaleString('en-US')}` : '';
           const text = matched.length
-            ? `We don't currently have a ${wanted} in stock.${range ? ` In your budget${range}, we have these Toyota options:` : ' Here are some Toyota options we have:'}\n${lines}\n\nWould you like details or photos of one of these?`
-            : `We don't currently have a ${wanted} in stock${range ? ` and no other Toyota in that budget` : ''}. Tell me your budget or another model and I will check the current stock.`;
+            ? `We don't currently have a ${wanted} in stock.${range ? ` In your budget${range}, we have these ${inv.brand} options:` : ' Here are some ${inv.brand} options we have:'}\n${lines}\n\nWould you like details or photos of one of these?`
+            : `We don't currently have a ${wanted} in stock${range ? ` and no other ${inv.brand} in that budget` : ''}. Tell me your budget or another model and I will check the current stock.`;
           return { text, lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: matched.slice(0, 3).map((c: any) => carTitle(c)), needsStaff: null };
         }
         if (!matched.length && inv.kind === 'brand' && inv.brand) {

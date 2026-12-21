@@ -7,6 +7,7 @@ const securityHeaders = [
 ];
 const nextConfig = {
   poweredByHeader: false,
+  outputFileTracingIncludes: { '/*': ['./docs/agents/**/*.md'] },
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },

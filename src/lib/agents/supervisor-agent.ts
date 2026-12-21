@@ -1,3 +1,4 @@
+import { agentPlaybook } from '../agent-playbooks';
 import { callAgentJson } from './model';
 import {
   createWorkflowJob, updateWorkflowJob, workflowEvidence, workflowEvent, workflowJob, workDirectiveAllowed,
@@ -28,7 +29,9 @@ export async function runSupervisorAgent(input: { jobId?: number; question?: str
   if (!['supervisor_review','human_required'].includes(job.status)) throw new Error('This task is not waiting for Supervisor review');
 
   const context = await workflowEvidence(job, 'supervisor');
-  let decision = await callAgentJson<any>({ system: SUPERVISOR_SYSTEM, context, temperature: 0.05, maxTokens: 750 }).catch(() => null);
+  const supervisorPlaybook = await agentPlaybook('supervisor').catch(() => '');
+  const supSystem = SUPERVISOR_SYSTEM + (supervisorPlaybook ? '\n\nDEDICATED SUPERVISOR PLAYBOOK:\n' + supervisorPlaybook : '');
+  let decision = await callAgentJson<any>({ system: supSystem, context, temperature: 0.05, maxTokens: 750 }).catch(() => null);
   if (!decision) {
     decision = {
       decision: 'human',

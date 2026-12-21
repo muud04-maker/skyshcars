@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   if (!secret || given !== secret) return Response.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
   const [results,automaticSupervision] = await Promise.all([
     processDueAiReplies().catch((e) => { console.error('AI_QUEUE_CRON', e); return []; }),
-    processAutomaticSupervision({workLimit:1,supervisorLimit:1}).catch(e=>({error:String(e?.message||'Automatic supervision unavailable')})),
+    processAutomaticSupervision({workLimit:3,supervisorLimit:2}).catch(e=>({error:String(e?.message||'Automatic supervision unavailable')})),
   ]);
   return Response.json({ ok: true, processed: results.length, results, automaticSupervision });
 }

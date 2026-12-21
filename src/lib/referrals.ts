@@ -22,7 +22,7 @@ import { activeAdVehicleForSource } from './ad-campaigns';
 
 export type ReferralMethod = 'correction' | 'campaign' | 'social_log' | 'url' | 'conversation' | 'human' | 'headline' | 'pattern' | 'none';
 /** A unit we recognised but may not be allowed to quote: name/stock/year (+ status) only, never price. */
-export type ReferralSummary = VehicleLite & { status?: string | null };
+export type ReferralSummary = VehicleLite & { status?: string | null; price_usd?: number | null };
 export type ResolvedReferral = {
   vehicle: AiCar | ReferralSummary | null;
   aiEnabled: boolean;
@@ -245,7 +245,7 @@ export async function resolveReferral(
         */
         const candidates = decision.list.map((v: any) => ({
           id: Number(v.id), stock_no: v.stock_no, category: v.category || null, brand: v.brand,
-          model: v.model, trim_name: v.trim_name, model_year: v.model_year == null ? null : Number(v.model_year),
+          model: v.model, trim_name: v.trim_name, model_year: v.model_year == null ? null : Number(v.model_year), price_usd: Number(v.price_usd || 0) || null,
         })) as ReferralSummary[];
         return {
           vehicle: null, aiEnabled: false, method: 'headline', ...context,

@@ -133,7 +133,7 @@ test('TEST 11: significant events trigger the automatic worker without triple AI
   assert.match(auto,/created_at>=NOW\(\)-INTERVAL 1 HOUR/);
   assert.match(auto,/AGENT_AUTO_WORK_DAILY_CAP/);
   assert.match(auto,/AGENT_AUTO_SUPERVISOR_DAILY_CAP/);
-  assert.match(read('src/app/api/cron/automation/route.ts'),/processAutomaticSupervision\(\{workLimit:1,supervisorLimit:1\}\)/);
+  assert.match(read('src/app/api/cron/automation/route.ts'),/processAutomaticSupervision\(\{workLimit:3,supervisorLimit:2\}\)/);
   assert.match(read('src/app/api/cron/ai-replies/route.ts'),/processAutomaticSupervision/);
 });
 

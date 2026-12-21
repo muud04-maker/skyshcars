@@ -1,3 +1,4 @@
+import { agentPlaybook } from './agent-playbooks';
 import axios from 'axios';
 import { one, rows } from './db';
 import { history } from './conversations';
@@ -583,8 +584,9 @@ export async function salesReply(text: string, conversationId?: number, photoPla
     sameDayPatternsNote(pack.sameDayPatterns).trim(),
     pack.dropped ? `${pack.dropped} older message(s) are stored in the database but not repeated here.` : '',
   ].filter(Boolean).join(' ');
+  const salesPlaybook = await agentPlaybook('sales').catch(() => '');
   const messages = [
-    { role: 'system', content: SYSTEM(facts, customer, knowledge, memory, humanExamples) + (contextNote ? `\n\nAI CONTEXT NOTE: ${contextNote}` : '') + `\n\nREAL STORED CONVERSATION TRANSCRIPT (oldest to newest):\n${transcript || '[No earlier stored messages]'}` },
+    { role: 'system', content: SYSTEM(facts, customer, knowledge, memory, humanExamples) + (salesPlaybook ? '\n\nDEDICATED SALES PLAYBOOK (follow unless conflicting with verified facts or safety):\n' + salesPlaybook : '') + (contextNote ? `\n\nAI CONTEXT NOTE: ${contextNote}` : '') + `\n\nREAL STORED CONVERSATION TRANSCRIPT (oldest to newest):\n${transcript || '[No earlier stored messages]'}` },
     ...recent.map(m => ({ role: roleOf(m), content: String(m.body || '') })),
     { role: 'user', content: text },
   ];

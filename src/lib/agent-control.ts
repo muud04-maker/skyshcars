@@ -886,9 +886,9 @@ export async function setAutomationLimits(input: Record<string, unknown>, actor:
   await ensureAgentControl();
   const clampInt=(v:unknown,min:number,max:number,fallback:number)=>{const n=Math.floor(Number(v));return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;};
   const workCooldown=clampInt(input.work_cooldown_minutes,0,1440,5);
-  const workCap=clampInt(input.work_daily_cap,0,100,12);
+  const workCap=clampInt(input.work_daily_cap,0,500,12);
   const supervisorCooldown=clampInt(input.supervisor_cooldown_minutes,0,1440,10);
-  const supervisorCap=clampInt(input.supervisor_daily_cap,0,100,6);
+  const supervisorCap=clampInt(input.supervisor_daily_cap,0,300,6);
   await db().execute('UPDATE agent_work_policy SET work_cooldown_minutes=?,work_daily_cap=?,supervisor_cooldown_minutes=?,supervisor_daily_cap=?,updated_by=? WHERE id=1',
     [workCooldown,workCap,supervisorCooldown,supervisorCap,actor]);
   await audit(actor,'automation_limits_updated',`work=${workCooldown}min/${workCap}day;supervisor=${supervisorCooldown}min/${supervisorCap}day`);

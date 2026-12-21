@@ -1,3 +1,4 @@
+import { agentPlaybook } from '../agent-playbooks';
 import { callAgentJson } from './model';
 import {
   createWorkflowJob, updateWorkflowJob, workflowEvidence, workflowEvent, workflowJob, workDirectiveAllowed,
@@ -59,7 +60,9 @@ export async function runWorkAgent(input: { jobId?: number; question?: string; a
   if (!['work_review','sales_submitted','human_required'].includes(job.status)) throw new Error('This task is not waiting for Work review');
 
   const context = await workflowEvidence(job, 'work');
-  let decision = await callAgentJson<any>({ system: WORK_SYSTEM, context, temperature: 0.1, maxTokens: 700 }).catch(() => null);
+  const workPlaybook = await agentPlaybook('work').catch(() => '');
+  const workSystem = WORK_SYSTEM + (workPlaybook ? '\n\nDEDICATED WORK PLAYBOOK:\n' + workPlaybook : '');
+  let decision = await callAgentJson<any>({ system: workSystem, context, temperature: 0.1, maxTokens: 700 }).catch(() => null);
   if (!decision) {
     const directive = String(job.sales_directive || '').trim();
     const blocked = workDirectiveAllowed(directive);

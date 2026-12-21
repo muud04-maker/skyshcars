@@ -11,8 +11,8 @@ export type InvKind = 'exists' | 'list' | 'brand' | 'category' | 'budget' | 'fil
 import { vehicleDisplayTitle } from '../display-title';
 
 export type InventoryIntent = {
-  kind: InvKind; brand?: string; category?: string; bodyType?: string;
-  minPrice?: number; maxPrice?: number; transmission?: string; fuel?: string;
+  kind: InvKind; brand?: string; brands?: string[]; category?: string; bodyType?: string;
+  minPrice?: number; maxPrice?: number; minYear?: number; maxYear?: number; transmission?: string; fuel?: string;
 };
 export type InvCar = { brand?: any; model?: any; trim_name?: any; category?: any; price_usd?: any; transmission?: any; fuel_type?: any; model_year?: any; created_at?: any; [k: string]: any };
 
@@ -60,14 +60,36 @@ export function budgetRange(text: string){
   return Number.isFinite(maxPrice) && maxPrice > 0 ? { minPrice: undefined, maxPrice } : null;
 }
 
-function findBrand(t: string, known: string[]) {
-  const all = [...known, ...COMMON_BRANDS];
-  for (const b of all) {
-    const brand = String(b || '').trim();
-    if (brand.length < 2) continue;
-    if (new RegExp(`\\b${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(t)) return brand;
+function findBrands(t: string, known: string[]) {
+  const names = Array.from(new Set([...known, ...COMMON_BRANDS].map(x => String(x || '').trim()).filter(x => x.length >= 2))).sort((a, b) => b.length - a.length);
+  const out: string[] = [];
+  for (const raw of names) {
+    const words = raw.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    if (!words.length) continue;
+    const pat = words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^a-z0-9]*');
+    if (new RegExp(`(?:^|[^a-z0-9])${pat}(?:[^a-z0-9]|$)`, 'i').test(t)) out.push(raw);
   }
-  return null;
+  return out;
+}
+function findBrand(t: string, known: string[]) { return findBrands(t, known)[0] || null; }
+function brandLabel(brands: string[]) {
+  if (brands.length <= 1) return brands[0] || '';
+  return brands.slice(0, -1).join(', ') + ' and ' + brands[brands.length - 1];
+}
+function parseYearRange(text: string) {
+  const t = String(text || '');
+  const Y = '(19[89]\\d|20[0-3]\\d)';
+  let m = new RegExp('\\b(?:between\\s+|from\\s+)?' + Y + '\\s*(?:-|–|—|\\bto\\b|\\band\\b)\\s*' + Y + '\\b', 'i').exec(t);
+  if (m) return { minYear: Math.min(Number(m[1]), Number(m[2])), maxYear: Math.max(Number(m[1]), Number(m[2])) };
+  m = new RegExp('\\b(?:after|newer than|later than|above|over)\\s+' + Y + '\\b', 'i').exec(t);
+  if (m) return { minYear: Number(m[1]) + 1 };
+  m = new RegExp('\\b(?:before|older than|earlier than|below|under)\\s+' + Y + '\\b', 'i').exec(t);
+  if (m) return { maxYear: Number(m[1]) - 1 };
+  m = new RegExp('\\b' + Y + '\\s*(?:\\+|or newer|and newer|onwards|onward)(?=\\s|[.,;!?]|$)', 'i').exec(t);
+  if (m) return { minYear: Number(m[1]) };
+  const ys = [...new Set([...t.matchAll(new RegExp('\\b' + Y + '\\b', 'g'))].map(x => Number(x[1])))];
+  if (ys.length) return { minYear: Math.min(...ys), maxYear: Math.max(...ys) };
+  return {};
 }
 
 /** Which inventory question is this (or null when it is not an inventory question at all)? */
@@ -75,7 +97,8 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
   const t = String(text || '').trim();
   if (!t) return null;
   if (NOT_INVENTORY.test(t)) return null; // shipping / tracking / documents keep their own path
-  const brand = findBrand(t, knownBrands);
+  const brandsFound = findBrands(t, knownBrands);
+  const brand = brandsFound.length ? brandLabel(brandsFound) : null;
   const moto = WANT_MOTO.test(t);
   const machinery = WANT_MACHINERY.test(t);
   const wantsVehicle = moto || machinery || WANT_VEHICLE.test(t);
@@ -83,17 +106,26 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
   const budget = budgetRange(t);
   const maxPrice = budget?.maxPrice;
   const minPrice = budget?.minPrice;
+  const years0: any = parseYearRange(t);
+  const yVals = [years0.minYear, years0.maxYear].filter((n: any) => n != null);
+  const years: any = budget && yVals.some((y: any) => y === budget.minPrice || y === budget.maxPrice) ? {} : { ...years0 };
+  const isCarWord = /\bcars?\b/i.test(t);
+  const extra: any = {
+    ...(maxPrice && Number.isFinite(maxPrice) ? { maxPrice, minPrice } : {}),
+    ...(moto ? { category: 'motorcycle' } : machinery ? { category: 'machinery' } : isCarWord ? { category: 'car' } : {}),
+    ...(body ? { bodyType: body[1] } : {}),
+    ...years,
+  };
+  if (brandsFound.length) return { kind: 'brand', brand: brand || brandsFound[0], brands: brandsFound, ...extra };
+  if (maxPrice && Number.isFinite(maxPrice)) return { kind: 'budget', ...extra };
+  if (body) return { kind: 'category', ...extra };
+  if (moto) return { kind: 'category', ...extra };
+  if (machinery) return { kind: 'category', ...extra };
+  if (wantsVehicle) return { kind: EXISTENCE.test(t) && !LISTING.test(t) ? 'exists' : 'list', ...years };
   const transmission = TRANSMISSION.exec(t)?.[1]?.toLowerCase();
   const fuel = FUEL.exec(t)?.[1]?.toLowerCase();
-
-  if (brand) return { kind: 'brand', brand };
-  if (maxPrice && Number.isFinite(maxPrice)) return { kind: 'budget', maxPrice, minPrice, ...(/\bcars?\b/i.test(t) && !moto && !machinery ? { category: 'car' } : {}) };
-  if (body) return { kind: 'category', bodyType: body[1] };
-  if (moto) return { kind: 'category', category: 'motorcycle' };
-  if (machinery) return { kind: 'category', category: 'machinery' };
-  if (wantsVehicle) return { kind: EXISTENCE.test(t) && !LISTING.test(t) ? 'exists' : 'list' };
-  if (transmission) return { kind: 'filter', transmission };
-  if (fuel) return { kind: 'filter', fuel };
+  if (transmission) return { kind: 'filter', transmission, ...years };
+  if (fuel) return { kind: 'filter', fuel, ...years };
   return null;
 }
 
@@ -102,13 +134,17 @@ const has = (v: any, needle?: string) => !!needle && String(v || '').toLowerCase
 /** Filter the AI-catalog rows for this intent (newest first). Never adds rows that were not passed in. */
 export function filterInventory(cars: InvCar[], intent: InventoryIntent): InvCar[] {
   const out = (cars || []).filter((c) => {
-    if (intent.brand && !has(c.brand, intent.brand)) return false;
+    if (intent.brands && intent.brands.length) { if (!intent.brands.some(b => has(c.brand, b))) return false; }
+    else if (intent.brand && !has(c.brand, intent.brand)) return false;
     if (intent.category === 'motorcycle' && String(c.category || '') !== 'motorcycle') return false;
     if (intent.category === 'machinery' && String(c.category || '') !== 'machinery') return false;
     if (intent.category === 'car' && String(c.category || '') !== 'car') return false;
     if (intent.bodyType && !matchesBodyType(c, intent.bodyType)) return false;
     if (intent.maxPrice != null && !(Number(c.price_usd) > 0 && Number(c.price_usd) <= intent.maxPrice)) return false;
     if (intent.minPrice != null && !(Number(c.price_usd) >= intent.minPrice)) return false;
+    if ((intent.minYear != null || intent.maxYear != null) && !(Number(c.model_year) > 0)) return false;
+    if (intent.minYear != null && Number(c.model_year) < intent.minYear) return false;
+    if (intent.maxYear != null && Number(c.model_year) > intent.maxYear) return false;
     if (intent.transmission && !has(c.transmission, intent.transmission)) return false;
     if (intent.fuel && !has(c.fuel_type, intent.fuel)) return false;
     return true;
@@ -191,6 +227,8 @@ export function inventoryAnswer(intent: InventoryIntent, cars: InvCar[], lang: s
   if (!totalAi) return { text: T.zero[L], needsStaff: true };            // nothing enabled: honest, ask staff
   const n = cars.length;
   const noun = intent.category === 'motorcycle' ? 'motorcycles' : intent.category === 'machinery' ? 'machines' : intent.category === 'car' ? 'cars' : 'vehicles';
+  const hasFilter = intent.minYear != null || intent.maxYear != null || intent.minPrice != null || intent.maxPrice != null;
+  if (!n && L === 'en' && hasFilter) return { text: intent.kind === 'brand' ? `We don't currently have a ${String(intent.brand)} ${noun} matching that budget/year filter. Try a wider budget or another model — tell me what matters most and I'll check what's available.` : `We don't currently have any ${noun} matching that budget/year filter. Try a wider range or tell me what matters most.`, needsStaff: false };
   if (intent.kind === 'brand' && !n) return { text: T.brandNo[L](String(intent.brand)), needsStaff: false };
   // A body type we do not stock (e.g. "do you have pick up"): say so honestly and offer sourcing -
   // never "Let me confirm" and never "Yes, we have N vehicles".

@@ -13,7 +13,7 @@ export async function GET(req:Request){
   const [results,queued,publicationReconciliation,workScan,automaticSupervision]=await Promise.all([
     runDueCampaigns(),processDueAiReplies().catch(()=>[]),reconcilePendingFacebookPublications().catch(()=>[]),
     dailyWorkScan().catch(()=>({error:'Work Agent scan unavailable'})),
-    processAutomaticSupervision({workLimit:1,supervisorLimit:1}).catch(e=>({error:String(e?.message||'Automatic supervision unavailable')})),
+    processAutomaticSupervision({workLimit:3,supervisorLimit:2}).catch(e=>({error:String(e?.message||'Automatic supervision unavailable')})),
   ]);
   const supervision=await supervisorSafetyCheck('scheduled-supervisor').catch(()=>({error:'Supervisor review unavailable'}));
   const workDispatch='error' in supervision?{skipped:'Supervisor unavailable'}:await dispatchScheduledWork().catch(()=>({error:'Work Agent dispatch unavailable'}));
