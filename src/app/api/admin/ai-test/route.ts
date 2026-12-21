@@ -43,8 +43,8 @@ export async function POST(req: Request) {
 
   const match = matchVehicles(message, cars as any);
   const slots = extractSlots(message, hints, {});
-  const referral = (b.referral_source_id || b.referral_headline)
-    ? await resolveReferral(channel, { source_id: b.referral_source_id || null, headline: b.referral_headline || null }).catch(() => null)
+  const referral = (b.referral_source_id || b.referral_headline || b.referral_body)
+    ? await resolveReferral(channel, { source_id: b.referral_source_id || null, headline: b.referral_headline || null, body: b.referral_body || null, source_url: b.referral_source_url || null }).catch(() => null)
     : null;
   const decision = decideReply({
     burst: [{ type: messageType, words: message, referral: !!referral }],
@@ -62,6 +62,8 @@ export async function POST(req: Request) {
     burst: [{ id: 1, message_type: messageType, body: message, external_message_id: null }],
     words: message, firstContact: !!b.first_contact, welcomeDue, welcomeSent: !welcomeDue,
     referral: !!referral, referralVehicle: referral?.vehicle || null, referralAiEnabled: referral ? referral.aiEnabled : false,
+    referralHint: referral?.hint || null, referralCandidates: referral?.candidates || null, referralAdvertisedPrice: referral?.advertisedPrice ?? null,
+    referralCampaignId: referral?.campaignId ?? null, referralInstructions: referral?.campaignInstructions ?? null,
     dryRun: true,
   }).catch((e: any) => ({ text: `[dry run failed: ${e?.message || e}]`, allowedNames: [] as string[] }));
 
