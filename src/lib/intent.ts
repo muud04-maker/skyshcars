@@ -14,13 +14,14 @@ export function isQuestion(text: string) {
   return /[?؟]/.test(t) || QUESTION_START.test(t) || QUESTION_ANY.test(t) || QUESTION_LOCAL.test(t);
 }
 
-const REQUEST = /\b(send|show|share|give|want|wanna|need|looking for|interested|buy|purchase|order|book|reserve|quote|price|cost|ship|shipping|deliver|track|tracking|photo|photos|picture|pictures|pics?|video|details|info|information|available|availability|budget|offer|discount|pay|payment|call me|contact me|tell me|let me know|help)\b/i;
-const REQUEST_LOCAL = /\b(rabaa|doonayaa|ii soo dir|sawir|qiimo|qiimaha|i sii|أريد|ابغى|ارسل|صور|سعر)\b/i;
+const REQUEST = /\b(send|show|share|give|want|wanna|need|looking for|interested|buy|purchase|order|book|reserve|quote|price|cost|ship|shipping|deliver|track|tracking|photo|photos|picture|pictures|pics?|video|details|info|information|available|availability|budget|offer|discount|pay|payment|call me|contact me|tell me|let me know|help|car|cars|motorbike|motorbikes|motorcycle|motorcycles|moto|scooter|suv|suvs|sedan|pickup|truck|van|minivan|bus|installment|installments|instalment|financing|finance|loan|credit)\b/i;
+const REQUEST_LOCAL = /\b(?:rabaa|doonayaa|ii soo dir|sawir|qiimo|qiimaha|i sii)\b|(?:أريد|اريد|ابغى|ابحث|سأشتري|ساشتري|شراء|تقسيط|بالتقسيط|عايز|بكام|قداش|ارسل|صور|سعر)/i;
 const VEHICLE_HINT = /\b(SC\s?-?\d{1,6}|toyota|honda|nissan|mazda|suzuki|mitsubishi|hyundai|kia|isuzu|yamaha|kawasaki|bajaj|tvs|ford|bmw|mercedes|lexus|land ?cruiser|hilux|prado|corolla|vitz|probox|noah|voxy|harrier|rav4|byd|chery|geely|haval|changan|jac|dongfeng|foton|sinotruk|howo|shacman)\b/i;
 
 /** The customer asked something or asked for something (vehicle names count as a request). */
 export function isRequest(text: string) {
   const t = String(text || '').trim();
+  if (/\b[a-z]{1,12}[- ]?\d{2,5}[a-z]?\b/i.test(t)) return true; // model-like token: Z1000, RAV4, CBR1000RR
   return REQUEST.test(t) || REQUEST_LOCAL.test(t) || VEHICLE_HINT.test(t);
 }
 
@@ -64,10 +65,10 @@ export function looksLikeListing(text: string, photoCount: number) {
  * Thanks / ok / emojis / greetings alone get no reply. A short "yes"/"ok" or a plain answer
  * ("Mogadishu", "$5000") counts only when our previous message asked the customer a question.
  */
-export function needsReply(customerWords: string, lastOutbound?: string | null) {
+export function needsReply(customerWords: string, lastOutbound?: string | null, askedOverride?: boolean) {
   const t = String(customerWords || '').trim();
   if (!t) return false;
-  const weAsked = /[?؟]\s*[\p{Extended_Pictographic}\s]*$/u.test(String(lastOutbound || '').trim());
+  const weAsked = askedOverride ?? /[?؟]\s*[\p{Extended_Pictographic}\s]*$/u.test(String(lastOutbound || '').trim());
   if (isAckOnly(t)) return weAsked && isAffirmation(t);
   if (isQuestion(t) || isRequest(t)) return true;
   return weAsked;

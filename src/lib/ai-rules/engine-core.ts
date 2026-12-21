@@ -46,6 +46,7 @@ export type EngineDeps = {
   isFirstContact(conv: Conv, firstBurstId: number): Promise<boolean>;
   lastOutboundBody(id: number, beforeId: number): Promise<string | null>;
   lastAiBody?(id: number, beforeId: number): Promise<string | null>;
+  recentOutboundBodies?(id: number, beforeId: number, limit: number): Promise<string[]>;
   hasNewerCustomerMessage(id: number, afterId: number): Promise<boolean>;
   markAnswered(id: number, throughId: number): Promise<void>;
   channelReady(conv: Conv): boolean;
@@ -129,8 +130,9 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       const msgs: BurstMsg[] = burst.map(b => ({ type: b.message_type, words: wordsFromStored(b.message_type, b.body), referral: refIds.has(Number(b.id)) }));
       const firstContact = await deps.isFirstContact(conv, Number(burst[0].id));
       const lastOut = await deps.lastOutboundBody(conversationId, Number(burst[0].id));
+      const recentOut = deps.recentOutboundBodies ? await deps.recentOutboundBodies(conversationId, Number(burst[0].id), 5).catch(() => []) : (lastOut ? [lastOut] : []);
       const lastAi = deps.lastAiBody ? await deps.lastAiBody(conversationId, Number(burst[0].id)).catch(() => null) : null;
-      const decision = opts.force ? { reply: true, reason: 'manual' } : decideReply({ burst: msgs, firstContact, lastOutbound: lastOut, recipient: conv.external_user_id });
+      const decision = opts.force ? { reply: true, reason: 'manual' } : decideReply({ burst: msgs, firstContact, lastOutbound: lastOut, recipient: conv.external_user_id, recentOutbound: recentOut });
       if (!decision.reply) {
         await deps.markAnswered(conversationId, lastId);
         await deps.event(conversationId, lastExt, 'reply', 'ignored', { reason: decision.reason });

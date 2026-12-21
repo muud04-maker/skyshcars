@@ -392,9 +392,10 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   const grounded = allowedNames.length > 0 || !shouldHold({ grounded: false, question: isQuestion(i.words || ''), request: isRequest(i.words || '') });
   const knowledgeText = await import('./knowledge').then(k => k.activeKnowledge(12, text)).then((xs: any[]) => xs.map(x => x.content).join(' ')).catch(() => '');
   const facts = await import('./ai').then(a => a.buildFacts(text, '', i.conversationId)).catch(() => ({}));
+  const activeAdText = await import('./ad-campaigns').then(m => m.recentActiveAdContext(8)).then((xs: any[]) => JSON.stringify(xs)).catch(() => '');
   const hold = decideHold({
     reply: String(reply || ''), wantsAnswer, grounded,
-    verified: [policyText, knowledgeText, vehicleFactNote, JSON.stringify(facts || {}), i.words],
+    verified: [policyText, knowledgeText, vehicleFactNote, JSON.stringify(facts || {}), activeAdText, i.words],
   });
   let needsStaff: string | null = null;
   if (hold.hold) needsStaff = hold.flag;

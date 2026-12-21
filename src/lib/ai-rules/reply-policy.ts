@@ -11,10 +11,10 @@ export type BurstMsg = { type: string; words: string; referral?: boolean };
 export type ReplyDecision = { reply: boolean; reason: string };
 
 export function weAskedQuestion(lastOutbound?: string | null) {
-  return /[?؟]\s*[\p{Extended_Pictographic}\s]*$/u.test(String(lastOutbound || '').trim());
+  return /[?؟]/.test(String(lastOutbound || ''));
 }
 
-export function decideReply(input: { burst: BurstMsg[]; firstContact: boolean; lastOutbound?: string | null; recipient?: string }): ReplyDecision {
+export function decideReply(input: { burst: BurstMsg[]; firstContact: boolean; lastOutbound?: string | null; recentOutbound?: string[]; recipient?: string }): ReplyDecision {
   if (input.recipient && isGroupRecipient(input.recipient)) return { reply: false, reason: 'group' };
   const burst = input.burst || [];
   if (!burst.length) return { reply: false, reason: 'nothing_new' };
@@ -23,10 +23,10 @@ export function decideReply(input: { burst: BurstMsg[]; firstContact: boolean; l
   if (burst.some(m => ['image', 'audio', 'video', 'document'].includes(m.type))) return { reply: true, reason: 'media' };
   const words = burst.map(m => String(m.words || '').trim()).filter(Boolean).join('\n');
   if (!words) return { reply: false, reason: 'empty' };
-  const asked = weAskedQuestion(input.lastOutbound);
+  const asked = (input.recentOutbound && input.recentOutbound.length ? input.recentOutbound : [input.lastOutbound || '']).some(weAskedQuestion);
   // A short answer to our question is an answer, even a single name ("Ogulu") or "Both"/"Ok".
   if (asked && (!isAckOnly(words) || isAffirmation(words))) return { reply: true, reason: 'answer_to_our_question' };
-  if (needsReply(words, input.lastOutbound)) return { reply: true, reason: 'question_or_request' };
+  if (needsReply(words, input.lastOutbound, asked)) return { reply: true, reason: 'question_or_request' };
   return { reply: false, reason: 'ack_only' };
 }
 
