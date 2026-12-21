@@ -24,8 +24,9 @@ async function ensureReplyWatchdogSchema() {
  * non-Supervisor pauses/staff flags, writes a customer-specific Work reminder and re-queues Sales.
  * A Supervisor-created SUPERVISOR_WAIT:* hold is the ONLY reason to leave a customer waiting.
  */
-export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes?: number; maxAgeHours?: number; maxAttempts?: number; dryRun?: boolean } = {}) {
+export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes?: number; maxAgeHours?: number; maxAttempts?: number; dryRun?: boolean; resetEscalated?: boolean } = {}) {
   await ensureReplyWatchdogSchema();
+  if (opts.resetEscalated) await db().execute("UPDATE reply_watchdog_state SET attempts=0,status='pending' WHERE status='escalated'");
   const limit = Math.max(1, Math.min(40, Number(opts.limit) || 12));
   const minAge = Math.max(0, Math.min(1440, Number(opts.minAgeMinutes ?? 5)));
   const maxAge = Math.max(1, Math.min(24 * 365, Number(opts.maxAgeHours ?? 72)));
