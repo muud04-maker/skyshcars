@@ -228,7 +228,7 @@ export function inventoryAnswer(intent: InventoryIntent, cars: InvCar[], lang: s
   const n = cars.length;
   const noun = intent.category === 'motorcycle' ? 'motorcycles' : intent.category === 'machinery' ? 'machines' : intent.category === 'car' ? 'cars' : 'vehicles';
   const hasFilter = intent.minYear != null || intent.maxYear != null || intent.minPrice != null || intent.maxPrice != null;
-  if (!n && L === 'en' && hasFilter) return { text: intent.kind === 'brand' ? `We don't currently have a ${String(intent.brand)} ${noun} matching that budget/year filter. Try a wider budget or another model — tell me what matters most and I'll check what's available.` : `We don't currently have any ${noun} matching that budget/year filter. Try a wider range or tell me what matters most.`, needsStaff: false };
+  if (!n && L === 'en' && hasFilter) return { text: intent.kind === 'brand' ? `We don't currently have any ${String(intent.brand)} ${noun} matching that budget/year filter. Try a wider budget or another model — tell me what matters most and I'll check what's available.` : `We don't currently have any ${noun} matching that budget/year filter. Try a wider range or tell me what matters most.`, needsStaff: false };
   if (intent.kind === 'brand' && !n) return { text: T.brandNo[L](String(intent.brand)), needsStaff: false };
   // A body type we do not stock (e.g. "do you have pick up"): say so honestly and offer sourcing -
   // never "Let me confirm" and never "Yes, we have N vehicles".

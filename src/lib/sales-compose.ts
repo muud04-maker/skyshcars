@@ -353,7 +353,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         const missingRaw = inv.kind === 'brand' ? unexplainedTokens(invText, matched as any) : [];
         let missingModel = missingRaw.filter((t: string) => !/^(?:motorcycles?|motorbikes?|bikes?|scooters?|mopeds?|cars?|vehicles?|vans?|trucks?|suvs?|sedans?|tricycles?)$/i.test(t));
         if (!missingModel.length && inv.kind === 'brand') { const mm = /\b([a-z]{1,5})[\s-]?(\d{2,4}[a-z]?)\b/i.exec(String(invText || '')); const num = mm ? Number(String(mm[2]).replace(/\D/g, '')) : 0; if (mm && !(num >= 1980 && num <= 2035) && !/^(?:need|want|have|looking|under|over|from|for|with|than|more|less|the)$/i.test(mm[1])) missingModel = [mm[1] + ' ' + mm[2]]; }
-        if (missingModel.length && inv.brand && lang === 'en') {
+        if (missingModel.length && matched.length && inv.brand && lang === 'en') {
           const wanted = (inv.brand || '') + ' ' + missingModel.map((x: string) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ');
           await createTask({ type: 'sourcing', conversationId: Number(i.conversationId) || null, priority: 4, reason: `customer asked for ${wanted} - not in the current AI catalogue` }).catch(() => {});
           const bikeLike = !inv.category && missingModel.some((x: string) => { const n = Number(String(x).replace(/\D/g, '')); return n >= 50 && n <= 1800; });
