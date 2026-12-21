@@ -39,6 +39,8 @@ const GENERIC_WORDS = new Set([
   'motorcycle', 'motorcycles', 'motorbike', 'motorbikes', 'scooter', 'scooters', 'moped', 'mopeds',
   'atv', 'atvs', 'tricycle', 'tricycles', 'possible', 'find', 'near', 'same', 'pricing', 'priced',
   'usd', 'us', 'dollar', 'dollars', 'euro', 'euros', 'gbp', 'aed', 'sar', 'naira', 'cedi', 'rand',
+  // Price/comparison words are not a model name ("Honda Fit under $3,000" must not become "Honda Fit Under").
+  'under', 'over', 'below', 'above', 'less', 'more', 'than', 'around', 'between', 'maximum', 'minimum', 'max', 'min', 'cheaper',
   // Scooter / motorcycle brands we do not stock: a requested brand is not a 'missing model'.
   'sym', 'kymco', 'vespa', 'piaggio', 'aprilia', 'ducati', 'triumph', 'harley', 'ktm', 'husqvarna', 'cfmoto', 'benelli',
 ]);

@@ -12,7 +12,7 @@ import { vehicleDisplayTitle } from '../display-title';
 
 export type InventoryIntent = {
   kind: InvKind; brand?: string; brands?: string[]; category?: string; bodyType?: string;
-  minPrice?: number; maxPrice?: number; minYear?: number; maxYear?: number; transmission?: string; fuel?: string;
+  minPrice?: number; maxPrice?: number; minYear?: number; maxYear?: number; minCc?: number; maxCc?: number; maxMileage?: number; transmission?: string; fuel?: string; steering?: 'LHD' | 'RHD'; color?: string;
 };
 export type InvCar = { brand?: any; model?: any; trim_name?: any; category?: any; price_usd?: any; transmission?: any; fuel_type?: any; model_year?: any; created_at?: any; [k: string]: any };
 
@@ -109,6 +109,43 @@ function parseYearRange(text: string) {
   return {};
 }
 
+const COLORS = ['black', 'white', 'silver', 'grey', 'gray', 'red', 'blue', 'green', 'brown', 'gold', 'yellow', 'orange', 'purple', 'beige'];
+
+/** Engine displacement ("300cc") -> a small ±15% window, because listings rarely write exactly '300cc'. */
+export function ccRange(text: string) {
+  const t = String(text || '');
+  const m = /\b(\d{2,4})\s*cc\b/i.exec(t);
+  if (m) { const cc = Number(m[1]); if (cc >= 50 && cc <= 2000) return { minCc: Math.round(cc * 0.85), maxCc: Math.round(cc * 1.15) }; }
+  return {};
+}
+/** "not left hand drive"/"RHD" means right-hand drive; "LHD" means left-hand drive. */
+export function steeringHint(text: string): 'LHD' | 'RHD' | null {
+  const t = String(text || '');
+  if (/\b(?:not\s+(?:a\s+)?left[\s-]?hand[\s-]?drive|not\s+lhd|non[\s-]?lhd|right[\s-]?hand[\s-]?drive|rhd)\b/i.test(t)) return 'RHD';
+  if (/\b(?:left[\s-]?hand[\s-]?drive|lhd)\b/i.test(t)) return 'LHD';
+  return null;
+}
+function transmissionHint(text: string): string | null {
+  const m = /\b(automatic|manual)\b/i.exec(String(text || ''));
+  return m ? m[1].toLowerCase() : null;
+}
+function fuelHint(text: string): string | null {
+  const m = /\b(diesel|hybrid|electric|petrol|gasoline|gas|ev)\b/i.exec(String(text || ''));
+  if (!m) return null; const f = m[1].toLowerCase();
+  return f === 'gasoline' || f === 'gas' ? 'petrol' : f === 'ev' ? 'electric' : f;
+}
+function mileageHint(text: string): number | null {
+  const m = /(?:under|below|less than|max|maximum|up to|around)\s*(\d[\d,.]*)\s*(k\b)?\s*(?:km|kms|kilometers?|kilometres?|miles?)\b/i.exec(String(text || ''));
+  if (m) return Number(m[1].replace(/,/g, '')) * (m[2] ? 1000 : 1);
+  const m2 = /(\d[\d,.]*)\s*(k\b)?\s*(?:km|kms|kilometers?|kilometres?|miles?)\s*(?:max|maximum|or (?:less|under))\b/i.exec(String(text || ''));
+  if (m2) return Number(m2[1].replace(/,/g, '')) * (m2[2] ? 1000 : 1);
+  return null;
+}
+function colorHint(text: string): string | undefined {
+  const w = COLORS.find(c => new RegExp('\\b' + c + '\\b', 'i').test(String(text || '')));
+  return w === 'gray' ? 'grey' : w;
+}
+
 /** Which inventory question is this (or null when it is not an inventory question at all)? */
 export function inventoryIntent(text: string, knownBrands: string[] = []): InventoryIntent | null {
   const t = String(text || '').trim();
@@ -131,6 +168,12 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
     ...(maxPrice && Number.isFinite(maxPrice) ? { maxPrice, minPrice } : {}),
     ...(moto ? { category: 'motorcycle' } : machinery ? { category: 'machinery' } : isCarWord ? { category: 'car' } : {}),
     ...(body ? { bodyType: body[1] } : {}),
+    ...ccRange(t),
+    ...(steeringHint(t) ? { steering: steeringHint(t) } : {}),
+    ...(transmissionHint(t) ? { transmission: transmissionHint(t) } : {}),
+    ...(fuelHint(t) ? { fuel: fuelHint(t) } : {}),
+    ...(mileageHint(t) != null ? { maxMileage: mileageHint(t) as number } : {}),
+    ...(colorHint(t) ? { color: colorHint(t) } : {}),
     ...years,
   };
   if (brandsFound.length) return { kind: 'brand', brand: brand || brandsFound[0], brands: brandsFound, ...extra };
@@ -139,14 +182,15 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
   if (moto) return { kind: 'category', ...extra };
   if (machinery) return { kind: 'category', ...extra };
   if (wantsVehicle) return { kind: EXISTENCE.test(t) && !LISTING.test(t) ? 'exists' : 'list', ...extra };
-  const transmission = TRANSMISSION.exec(t)?.[1]?.toLowerCase();
-  const fuel = FUEL.exec(t)?.[1]?.toLowerCase();
-  if (transmission) return { kind: 'filter', transmission, ...years };
-  if (fuel) return { kind: 'filter', fuel, ...years };
+  if (extra.transmission || extra.fuel || extra.steering || extra.minCc != null || extra.maxMileage != null || extra.color) return { kind: 'filter', ...extra };
   return null;
 }
 
 const has = (v: any, needle?: string) => !!needle && String(v || '').toLowerCase().includes(needle.toLowerCase());
+const AUTO_TX = /\b(automatic|auto|cvt|dct|amt|dual-clutch|dualogic|tiptronic)\b/i;
+function transmissionMatches(value: any, want: string) { const v = String(value || ''); if (!v.trim()) return false; return want === 'manual' ? /\bmanual\b/i.test(v) : AUTO_TX.test(v); }
+function fuelMatches(value: any, want: string) { const v = String(value || '').toLowerCase(); if (!v.trim()) return false; if (want === 'petrol') return /petrol|gasoline/.test(v); if (want === 'electric') return /electric|\bev\b/.test(v); return v.includes(want); }
+function engineCc(c: any): number | null { const m = /(\d{2,4})\s*cc/i.exec(String(c.engine || '') + ' ' + String(c.trim_name || '') + ' ' + String(c.model || '')); if (m) return Number(m[1]); const l = /(\d+\.\d+)\s*(?:l\b|litre|liter)/i.exec(String(c.engine || '')); return l ? Math.round(Number(l[1]) * 1000) : null; }
 
 /** Filter the AI-catalog rows for this intent (newest first). Never adds rows that were not passed in. */
 export function filterInventory(cars: InvCar[], intent: InventoryIntent): InvCar[] {
@@ -162,8 +206,12 @@ export function filterInventory(cars: InvCar[], intent: InventoryIntent): InvCar
     if ((intent.minYear != null || intent.maxYear != null) && !(Number(c.model_year) > 0)) return false;
     if (intent.minYear != null && Number(c.model_year) < intent.minYear) return false;
     if (intent.maxYear != null && Number(c.model_year) > intent.maxYear) return false;
-    if (intent.transmission && !has(c.transmission, intent.transmission)) return false;
-    if (intent.fuel && !has(c.fuel_type, intent.fuel)) return false;
+    if (intent.transmission && !transmissionMatches(c.transmission, intent.transmission)) return false;
+    if (intent.fuel && !fuelMatches(c.fuel_type, intent.fuel)) return false;
+    if (intent.steering && String(c.steering || '').toUpperCase() !== intent.steering) return false;
+    if (intent.minCc != null || intent.maxCc != null) { const cc = engineCc(c); if (cc == null) return false; if (intent.minCc != null && cc < intent.minCc) return false; if (intent.maxCc != null && cc > intent.maxCc) return false; }
+    if (intent.maxMileage != null && !(Number(c.mileage_km) > 0 && Number(c.mileage_km) <= intent.maxMileage)) return false;
+    if (intent.color && !has(c.color, intent.color)) return false;
     return true;
   });
   const time = (v: any) => { const x = v?.created_at ? Date.parse(String(v.created_at).replace(' ', 'T')) : 0; return Number.isFinite(x) ? x : 0; };
@@ -244,8 +292,8 @@ export function inventoryAnswer(intent: InventoryIntent, cars: InvCar[], lang: s
   if (!totalAi) return { text: T.zero[L], needsStaff: true };            // nothing enabled: honest, ask staff
   const n = cars.length;
   const noun = intent.category === 'motorcycle' ? 'motorcycles' : intent.category === 'machinery' ? 'machines' : intent.category === 'car' ? 'cars' : 'vehicles';
-  const hasFilter = intent.minYear != null || intent.maxYear != null || intent.minPrice != null || intent.maxPrice != null;
-  if (!n && L === 'en' && hasFilter) return { text: intent.kind === 'brand' ? `We don't currently have any ${String(intent.brand)} ${noun} matching that budget/year filter. Try a wider budget or another model — tell me what matters most and I'll check what's available.` : `We don't currently have any ${noun} matching that budget/year filter. Try a wider range or tell me what matters most.`, needsStaff: false };
+  const hasFilter = intent.minYear != null || intent.maxYear != null || intent.minPrice != null || intent.maxPrice != null || intent.minCc != null || intent.maxCc != null || intent.maxMileage != null || intent.transmission != null || intent.fuel != null || intent.steering != null || intent.color != null;
+  if (!n && L === 'en' && hasFilter) return { text: intent.kind === 'brand' ? `We don't currently have any ${String(intent.brand)} ${noun} matching those requirements. Try a wider budget or another model — tell me what matters most and I'll check what's available.` : `We don't currently have any ${noun} matching those requirements. Try a wider range or tell me what matters most.`, needsStaff: false };
   if (intent.kind === 'brand' && !n) return { text: T.brandNo[L](String(intent.brand)), needsStaff: false };
   // A body type we do not stock (e.g. "do you have pick up"): say so honestly and offer sourcing -
   // never "Let me confirm" and never "Yes, we have N vehicles".
