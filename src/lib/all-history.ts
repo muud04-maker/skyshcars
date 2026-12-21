@@ -133,7 +133,7 @@ export function buildHistorySources(tables: Set<string>): string {
     CONCAT(COALESCE(q.reference,'quote'),' | ',COALESCE(q.status,'new'),' | total: ',COALESCE(q.quoted_total_usd,'-')),
     q.status, qv.id, qv.stock_no, qv.category, qv.brand, qv.model, qv.model_year
   FROM quote_requests q
-  ${identity}
+  LEFT JOIN customers cu ON cu.id=q.customer_id
   ${has(T.vehicles) ? 'LEFT JOIN vehicles qv ON qv.id=q.vehicle_id' : ''}`);
 
   if (has(T.notes)) branches.push(`
@@ -143,7 +143,7 @@ export function buildHistorySources(tables: Set<string>): string {
     CONCAT('STAFF NOTE by ',COALESCE(n.author,'staff'),': ',n.note), NULL,
     NULL, NULL, NULL, NULL, NULL, NULL
   FROM staff_notes n
-  ${identity}
+  LEFT JOIN customers cu ON cu.id=n.customer_id
   WHERE n.active=1`);
 
   if (has(T.facts)) branches.push(`
@@ -153,7 +153,7 @@ export function buildHistorySources(tables: Set<string>): string {
     CONCAT('memory ',f.action,' | ',f.fact_key,': ',COALESCE(f.old_value,'(none)'),' -> ',COALESCE(f.new_value,'(removed)')),
     f.source, NULL, NULL, NULL, NULL, NULL, NULL
   FROM customer_fact_events f
-  ${identity}`);
+  LEFT JOIN customers cu ON cu.id=f.customer_id`);
 
   if (has(T.learning)) branches.push(`
   SELECT l.created_at ts, CONCAT('learn:',l.id) source_id, 'learning' kind, 'system' sender_role,
