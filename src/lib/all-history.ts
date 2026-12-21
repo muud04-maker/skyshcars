@@ -194,8 +194,10 @@ function whereFor(f: HistoryFilters, cursor: HistoryCursor, order: 'asc' | 'desc
   }
   if (f.facebookOnly) w.push("(channel = 'facebook' OR kind = 'referral')");
   if (cursor?.ts) {
-    if (order === 'asc') { w.push('(ts > ? OR (ts = ? AND source_id > ?))'); a.push(cursor.ts, cursor.ts, cursor.id); }
-    else { w.push('(ts < ? OR (ts = ? AND source_id < ?))'); a.push(cursor.ts, cursor.ts, cursor.id); }
+    // Dec 21: source_id (utf8mb4_unicode_ci) vs the general_ci literal raised "Illegal mix of collations"
+    // on page 2. Compare both sides as bytes (ASCII ids sort the same way).
+    if (order === 'asc') { w.push('(ts > ? OR (ts = ? AND CAST(source_id AS BINARY) > CAST(? AS BINARY)))'); a.push(cursor.ts, cursor.ts, cursor.id); }
+    else { w.push('(ts < ? OR (ts = ? AND CAST(source_id AS BINARY) < CAST(? AS BINARY)))'); a.push(cursor.ts, cursor.ts, cursor.id); }
   }
   return { where: w.join(' AND '), args: a };
 }
