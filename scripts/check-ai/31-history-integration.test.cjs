@@ -139,7 +139,7 @@ test('old customer messages appear in the stream and in the export, with no dupl
     assert.ok(src.includes(prefix), `unique id prefix ${prefix}`);
   }
   assert.ok(src.includes('ORDER BY ts ${order.toUpperCase()}, source_id ${order.toUpperCase()}'), 'stable ordering by (ts, source_id)');
-  assert.ok(src.includes('(ts < ? OR (ts = ? AND source_id < ?))') && src.includes('(ts > ? OR (ts = ? AND source_id > ?))'), 'keyset pagination cannot repeat or skip a row');
+  assert.ok(src.includes('(ts < ? OR (ts = ? AND CAST(source_id AS BINARY) < CAST(? AS BINARY)))') && src.includes('(ts > ? OR (ts = ? AND CAST(source_id AS BINARY) > CAST(? AS BINARY)))'), 'keyset pagination cannot repeat or skip a row (collation-safe binary compare)');
   // The download walks the WHOLE match, not just the first page.
   const exp = read(EXPORT);
   assert.ok(exp.includes('for (;;)') && exp.includes('EXPORT_BATCH') && exp.includes('page.exhausted'), 'the export loops until the history is exhausted');

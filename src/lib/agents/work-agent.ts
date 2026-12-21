@@ -17,7 +17,10 @@ export async function syncVerifiedPartnerKnowledge(actor: string) {
     partners.map(p => `- ${[p.company || p.name, p.partner_type, p.country, p.service_countries ? `serves ${p.service_countries}` : '', p.categories ? `categories ${p.categories}` : '', p.brands ? `brands ${p.brands}` : '', p.customer_summary].filter(Boolean).join(' | ')}`).join('\n');
   const knowledge = await import('../knowledge');
   await knowledge.ensureAiKnowledgeSchema();
-  const existing = await one<any>("SELECT id,content FROM ai_knowledge WHERE source='work_verified_partner_sync' AND active=1 ORDER BY id DESC LIMIT 1");
+  // createInstruction stores source='ai_training_center' for every knowledge row. The old lookup
+  // filtered on the old work_verified_partner_sync source value and never found its own row → one duplicate
+  // "Verified partner coverage" entry every minute (388 copies by 09:00 UTC on 21 Dec).
+  const existing = await one<any>("SELECT id,content FROM ai_knowledge WHERE title='Verified partner coverage' AND scope='shipping' AND active=1 ORDER BY id DESC LIMIT 1");
   if (existing && String(existing.content || '').trim() === content.trim()) return { updated: false, id: Number(existing.id) };
   if (existing) {
     const updated = await knowledge.updateInstruction(Number(existing.id), {

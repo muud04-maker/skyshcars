@@ -542,9 +542,12 @@ function startQrPanel() {
 
 const puppeteerArgs = ['--disable-dev-shm-usage', '--disable-gpu'];
 if (String(process.env.DISABLE_CHROMIUM_SANDBOX || '').toLowerCase() === 'true') {
-  puppeteerArgs.push('--no-sandbox', '--disable-setuid-sandbox');
+  puppeteerArgs.push('--no-sandbox', '--disable-setuid-sandbox', '--no-zygote');
 }
-const puppeteer = { headless: true, args: puppeteerArgs };
+// Hostinger shared Linux: Chromium is started through a DevTools pipe (localhost WebSocket is blocked)
+// and with chrome-headless-shell. Defaults keep the old Windows behaviour unchanged.
+const puppeteer = { headless: String(process.env.PUPPETEER_HEADLESS || '').toLowerCase() === 'shell' ? 'shell' : true, args: puppeteerArgs };
+if (String(process.env.PUPPETEER_PIPE || '').toLowerCase() === 'true') puppeteer.pipe = true;
 if (process.env.PUPPETEER_EXECUTABLE_PATH) puppeteer.executablePath = process.env.PUPPETEER_EXECUTABLE_PATH;
 const client = new Client({
   authStrategy: new LocalAuth({ clientId: 'sky-cars-group-reader-v27', dataPath: sessionDir }),
