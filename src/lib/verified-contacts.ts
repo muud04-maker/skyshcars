@@ -283,7 +283,7 @@ export async function recordVerifiedContactInbound(contact:any, m:any, conversat
   const msgRow:any = await one<any>('SELECT id FROM messages WHERE external_message_id=? LIMIT 1',[waId]).catch(()=>null);
   const receivedAt = m?.timestamp ? new Date(Number(m.timestamp)*1000) : new Date();
   const [ins]:any = await db().execute("INSERT IGNORE INTO whatsapp_verified_messages(contact_id,conversation_id,message_db_id,whatsapp_message_id,message_type,text_body,media_id,media_mime_type,state,raw_payload,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-    [contact.id,conversationId||null,msgRow?.id||null,waId,String(m?.type||'text').slice(0,30),text||storedText||null,mm?.id||null,mm?.mimeType||null,'received',JSON.stringify(m),receivedAt]);
+    [contact.id,conversationId||null,msgRow?.id||null,waId,String(m?.type||'text').slice(0,30),text||null,mm?.id||null,mm?.mimeType||null,'received',JSON.stringify(m),receivedAt]);
   await db().execute('UPDATE whatsapp_verified_contacts SET last_message_at=? WHERE id=?',[receivedAt,contact.id]).catch(()=>{});
   if(!Number(ins.affectedRows)) return { queued:false, duplicate:true };
   if(contact.authorization_status!=='verified'||!Number(contact.active)) {
