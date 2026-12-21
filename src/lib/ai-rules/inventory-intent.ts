@@ -42,7 +42,7 @@ const BODY_TYPES: [RegExp, string][] = [
 ];
 const TRANSMISSION = /\b(automatic|manual)\b/i;
 const FUEL = /\b(petrol|diesel|hybrid|electric|ev|gasoline)\b/i;
-const PRICE = /(?:\b(?:under|below|less than|max|maximum|up to|around|budget of)\b[^\d]{0,8})(\d[\d,\.]*)\s*(k\b)?|(\d[\d,\.]*)\s*(k\b)?\s*(?:max|maximum|budget)/i;
+const PRICE = /(?:\b(?:under|below|less than|max|maximum|up to|around|budget(?:\s+of)?)\b[^\d]{0,8})(\d[\d,\.]*)\s*(k\b)?|(\d[\d,\.]*)\s*(k\b)?\s*(?:max|maximum|budget)/i;
 const RANGE = /\b(?:between\s+|from\s+)?\$?(\d[\d,.]*)\s*(k\b)?\s*(?:-|–|—|\bto\b|\band\b)\s*\$?(\d[\d,.]*)\s*(k\b)?\b/i;
 export function budgetRange(text: string){
   const r = RANGE.exec(text);

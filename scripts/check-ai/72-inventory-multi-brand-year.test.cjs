@@ -11,3 +11,12 @@ test('BMW brand-word hijack: dirty model=BMW must not drop real BMW motorcycles'
   const b=[{id:1,stock_no:'A471',brand:'Kawasaki BMW',model:'Kawasaki BMW',category:'motorcycle',model_year:2011,price_usd:2188},{id:2,stock_no:'A430',brand:'BMW',model:'R nineT Pure',category:'motorcycle',model_year:2024,price_usd:12313},{id:3,stock_no:'A403',brand:'BMW F700GS',model:'BMW F700GS',category:'motorcycle',model_year:2014,price_usd:4031},{id:4,stock_no:'A361',brand:'BMW S1000R',model:'BMW S1000R',category:'motorcycle',model_year:2016,price_usd:5758}];
   assert.equal(pick.narrowToNamedModel(b,'Do you have BMW motorcycles?').length,4);
 });
+
+
+test('budget $1800 parsed as maxPrice and filters expensive bikes out',()=>{
+  const {inventoryIntent,filterInventory}=load('ai-rules/inventory-intent.js');
+  const i=inventoryIntent('I need a cheap Yamaha or Honda motorcycle, budget $1800', ['Yamaha','Honda']);
+  assert.equal(i.maxPrice,1800); assert.equal(i.category,'motorcycle');
+  const c=[{brand:'Yamaha',model:'R6',category:'motorcycle',price_usd:4188},{brand:'Honda',model:'CB400',category:'motorcycle',price_usd:1800},{brand:'Yamaha',model:'FZ8N',category:'motorcycle',price_usd:3906}];
+  assert.equal(filterInventory(c,i).length,1);
+});
