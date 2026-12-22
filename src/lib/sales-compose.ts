@@ -326,7 +326,10 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         if (inv.kind === 'brand' && matched.length > 1) {
           const modelUnits = narrowToNamedModel(matched, invText);
           const sameNamedModel = modelUnits.length > 0 && modelUnits.length === matched.length && sameModel(modelUnits);
-          if (namedSpecificModel(matched, modelUnits) || sameNamedModel) {
+          // Dec 22: narrowing is real when narrowToNamedModel returned a smaller named subset, even if
+          // the family contains variants ("Toyota Corolla" + "Corolla EX") that are not identical.
+          const narrowedByNamedModel = modelUnits.length > 0 && modelUnits.length < matched.length;
+          if (narrowedByNamedModel || namedSpecificModel(matched, modelUnits) || sameNamedModel) {
             const requestedYears = [...new Set([...yearsIn(i.words), ...(invText === i.words ? [] : yearsIn(invText))])];
             const targetYears = requestedYears.length ? requestedYears : yearsIn(recent);
             if (targetYears.length) {
@@ -405,7 +408,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         const factNote = ` The customer asked about our inventory. Use ONLY these facts: ${matched.length || cars.length} vehicles match, ${cars.length} vehicles are enabled in total. Options: ${show.join('; ') || 'none'}.${modelPhotos ? ' The exact photos of these units are being sent right after your text - say so briefly.' : ''}${!matched.length && inv.bodyType ? ` We have NO ${inv.bodyType} listed: say so honestly and offer to source one.` : ''} Answer in ${languageName(lang)} in 1-2 short sentences and do not invent vehicles, prices or counts.${matched.length ? '' : ' If nothing matches, say so honestly and offer another brand.'}${signalNote ? ` ${signalNote}` : ''} ${policyText}`;
         const phrased = await salesReply(text, i.conversationId, modelPhotos || photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + factNote + playbook.note + awareness + String(i.testNote || '') + ` Reply in ${languageName(lang)}.`, staffAnswer: playbook.refs[0]?.a });
         return { text: String(phrased || ''), lang, model: AI_MODEL, vehicleId: modelPhotos?.vehicleId || null, photoPlan: modelPhotos || photoPlan, allowedNames: names, needsStaff: (!cars.length) ? 'No AI inventory enabled' : null };
-      } else if (!inv && i.conversationId != null) {
+      } else if (!inv && i.conversationId != null && !vehicleIntent(i.words)) {
         /*
           Dec 22 live failure: "I want the 2018 MT_09" hit the LLM, which produced the right price
           but the amount guard held it ("Let me confirm that for you."). A model-only query has no

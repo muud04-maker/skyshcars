@@ -123,3 +123,4 @@ WORK_PLAYBOOK.md and SUPERVISOR_PLAYBOOK.md got the corresponding Dec 22 QA watc
   Live-catalog offline replay: "I want the 2018 MT_09" -> one, A341, 2018; "Toyota Yaris" -> A555;
   "corrola" -> the Corolla family only.
 - Final suite: 680 tests, 680 pass.
+- Final follow-up: "shipping cost and delivery time to Rwanda" was classified as a PRICE question because "cost" matched before the shipping check (it returned specs and no shipping answer). Shipping is now tested before price. Also accepted Corolla-family narrowing when variants differ (Corolla vs Corolla EX), and guarded the model-only branch so shipping/details questions never get plain specs. Suite: 681 pass.

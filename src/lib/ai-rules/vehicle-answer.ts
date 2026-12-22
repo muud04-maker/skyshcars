@@ -27,8 +27,10 @@ export function vehicleIntent(text: string): VehicleIntent {
   if (!t.trim()) return null;
   if (PHOTOS.test(t)) return 'photos';
   if (ALT.test(t)) return 'alternatives';
-  if (PRICE.test(t)) return 'price';
+  // Dec 22 live failure: "shipping cost and delivery time to Rwanda" was classified as 'price'
+  // because the word "cost" appears first; it returned vehicle specs and no shipping answer.
   if (SHIP.test(t)) return 'shipping';
+  if (PRICE.test(t)) return 'price';
   if (/more info|info on this|about this|details?/i.test(t)) return 'moreinfo';
   if (DETAILS.test(t)) return 'details';
   return null;

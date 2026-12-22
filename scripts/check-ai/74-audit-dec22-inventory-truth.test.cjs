@@ -5,6 +5,7 @@ const fs=require('node:fs'), path=require('node:path');
 const {stripSpecFields,isListingPaste,unexplainedTokens,matchVehicles}=load('ai-rules/match.js');
 const {inventoryIntent,filterInventory,inventoryAnswer,engineCc,budgetRange}=load('ai-rules/inventory-intent.js');
 const {narrowToNamedModel}=load('ai-rules/photo-pick.js');
+const {vehicleIntent}=load('ai-rules/vehicle-answer.js');
 
 const BMW={id:1,stock_no:'A558',brand:'BMW',model:'X1',trim_name:'xDrive20Li Zunxiang Edition',model_year:2018,category:'car',price_usd:11606,transmission:'8-speed automatic',fuel_type:'petrol',engine:'2.0T 192 hp L4',steering:'LHD',created_at:'2026-12-01'};
 const VENUCIA={id:2,stock_no:'A557',brand:'Venucia',model:'T90',trim_name:null,model_year:2018,category:'car',price_usd:4188,transmission:'manual',fuel_type:'petrol',engine:'2.0L',steering:'LHD',created_at:'2026-12-01'};
@@ -88,4 +89,13 @@ test('Dec22: "Toyota Yaris" and "corrola" narrow the brand list to the named mod
   assert.deepEqual(y.map(x=>x.stock_no),['A555']);
   const c=narrowToNamedModel(toyotas,'Are these Toyota corrola models?');
   assert.ok(c.length>=1 && c.every(x=>/corolla/i.test(String(x.model))),'corrola should narrow to Corolla');
+});
+
+test('Dec22: "shipping cost and delivery time" is a shipping question, not a price question',()=>{
+  assert.equal(vehicleIntent('Yeah, I would like you to check the shipping cost and delivery time to Rwanda.'),'shipping');
+  assert.equal(vehicleIntent('what is the price?'),'price');
+  assert.equal(vehicleIntent('can you ship it to Kenya?'),'shipping');
+  const src=fs.readFileSync(path.join(__dirname,'..','..','src/lib/sales-compose.ts'),'utf8');
+  assert.ok(src.includes('else if (!inv && i.conversationId != null && !vehicleIntent(i.words))'),'model-only branch must not answer shipping/details questions with plain specs');
+  assert.ok(src.includes('narrowedByNamedModel'),'named-model family narrowing is accepted');
 });
