@@ -66,12 +66,16 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
     // A sentence may combine the already-agreed unit price with a separate freight estimate.
     // Do not let the word shipping make that prior final price look like an unauthorized amount.
     const hasFreightEstimate=freight.test(line)&&prices.some(p=>ranges.includes(p));
+    const totalBase=(priorFinal||unit?.price_usd||0);
+    const totalCue=/\b(?:total|all[- ]in|combined|altogether|roughly|approximately|around|about)\b/i.test(line);
+    const totalLo=totalBase+Math.min(...ranges)-100, totalHi=totalBase+Math.max(...ranges)+100;
     for(const price of prices){
       if(/\b(deposit|down payment|acompte|refund)\b|定金|عربون/i.test(line)){issues.add('payment_or_reservation');continue;}
       if(freight.test(line) && ranges.includes(price) && !/\b(vehicle price|bike price|car price)\b/i.test(line)) continue;
       if(/\b(budget|your offer)\b/i.test(line) && amountsIn(words).includes(String(price)) && !explicit && !/\b(price|sell|costs?)\b/i.test(line)) continue;
       if(!unit || !unit.price_usd){issues.add('unbound_price');continue;}
       if(price===unit.price_usd) continue;
+      if(totalCue&&hasFreightEstimate&&totalBase>0&&price>=totalLo&&price<=totalHi) continue;
       if(price===100 && /discount|remise|reduction/i.test(line) && isNegotiationQuestion(words) && !priorFinal && prices.includes(unit.price_usd-100)) continue;
       if((isNegotiationQuestion(words)||priorFinal===price) && unit.id===focus && price>=unit.price_usd-100 && price<unit.price_usd &&
         (!priorFinal || price===priorFinal) && (!finalOffer || price===finalOffer) &&

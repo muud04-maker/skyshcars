@@ -96,3 +96,12 @@ test('prior final offer combined with a separate shipping estimate is not a pric
  const r=tr.inspectTurn({lang:'en',vehicleId:116774,text},words,[car],116774,bp.DEFAULT_POLICY,3494);
  assert.deepEqual(r.issues,[]); assert.equal(r.finalOffer,3494);
 });
+
+test('estimate total derived from prior final price plus shipping range is not a price mismatch',()=>{
+ const tr=load('ai-rules/turn-review.js'),bp=load('business-policy.js');
+ const car={id:116774,stock_no:'A559',model_year:2021,brand:'Kawasaki',model:'Ninja 400',price_usd:3594,category:'motorcycle',exact_photo_count:3};
+ const words='All is how much with shipping';
+ const text='Sorry for the back and forth on this. The bike is $3,494 as the last price, and motorcycle shipping to South Sudan is only an estimate of around $300–$500 until our team confirms the exact cost — so roughly $3,800–$4,000 in total for now. Do you already have a shipping company you trust, or would you like our team to arrange the shipping quote for you?';
+ const r=tr.inspectTurn({lang:'en',vehicleId:116774,text},words,[car],116774,bp.DEFAULT_POLICY,3494);
+ assert.deepEqual(r.issues,[]); assert.equal(r.finalOffer,3494);
+});
