@@ -95,3 +95,6 @@ See SKYCARS_QUALITY_UPGRADE_2026-12-22.md for the confidence-based Sales/Work/Su
 ### 23 Dec follow-up (owner-reported French replies + shipping agencies)
 
 See the final section of SKYCARS_QUALITY_UPGRADE_2026-12-22.md. Commit 9a135fb / build 01a29ea5 fixed a weak "plus" match that put Changan A487 into history_recovery for 9 conversations (wrong answers in 934,940,959,962), corrected six states to Kawasaki A559, stopped 962 for staff, and added GTC Cargo South Sudan plus BuyPlus Arusha / Dar es Salaam shipping contacts with addresses. No customer message was sent.
+
+
+Later 965 follow-up: commit 9e68865 / build 01a29eae fixed a false multiOffer check (comma thousands split + Spanish y) and 965 was recovered by watchdog (reply 19331 at 17:00:09 UTC). 716 tests pass; final holds 6 including necessary unreadable-media 966; verdict counts incorrect4 / necessary7 / unnecessary8.

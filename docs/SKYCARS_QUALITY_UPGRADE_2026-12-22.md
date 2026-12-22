@@ -104,7 +104,7 @@ Administrator controls: mark correct/incorrect/resolved; submit correction to AI
 
 - Set current_vehicle_id=116774 (A559 2021 Kawasaki Ninja 400) with source quality_review_correction for 941,945,949,950,951,959 after confirming each has a staff message quoting that exact Kawasaki model/price. Added conversation_vehicle_events audit rows.
 - 962: current vehicle is NULL (unknown), conversations.mode='human', takeover_by='quality-review-ops', needs_staff=1, paused_by='staff' and a quality-hold reason. An internal system message marks the hold. Staff must apologise/clarify the two advertised vehicles before resuming AI. No WhatsApp message was sent.
-- Recorded sales_quality_verdicts: 4 incorrect-answer verdicts (934/940/959/962, issue weak_vehicle_context) and 2 unnecessary hold verdicts (941, 961). Verdict totals now: answer incorrect 4, hold necessary 6, hold unnecessary 7. Current supervisor_wait holds remain 5: 835,876,905,918,930. Pending 0.
+- Recorded sales_quality_verdicts: 4 incorrect-answer verdicts (934/940/959/962, issue weak_vehicle_context) and 2 unnecessary hold verdicts (941, 961). Verdict totals after the later 965 fix and 966 unreadable-audit classification: answer incorrect 4, hold necessary 7, hold unnecessary 8. Current supervisor_wait holds are 6: the five old 835,876,905,918,930 plus 966 (two [Unsupported message: unsupported] inbounds at 16:54:10; necessary, staff must read media).
 
 ### Shipping agencies added (owner-provided)
 
@@ -115,3 +115,11 @@ Administrator controls: mark correct/incorrect/resolved; submit correction to AI
 - All three: partner_type shipping, country/service countries, categories car+motorcycle, share_contact=1, active=1, verified_at now, source owner-instruction-2026-12-22. Three rows because the partner lookup defines city-first contact; for Tanzania without a city it asks which city after selecting the country (already existing behaviour). No duplicate rows existed.
 - Updated shippingPartnerContextForSales prompt to include address: p.customer_summary alongside the existing phone/city/country so the exact office address can be shared. Verified partner coverage knowledge row (id 399) was rebuilt from active partner rows: 3428 chars, contains BuyPlus and GTC. docs/agents/SALES_PLAYBOOK.md directory updated with both names, phones, addresses and city-first instructions. Tests 74/74 etc included in the 715 pass.
 - One caveat for staff: WhatsApp availability of these phone numbers is not confirmed; they are telephone contacts.
+
+
+### Later 965 follow-up (after the first addendum)
+
+- After 9a135fb deployed, conversation 965 (Spanish ad message 19313 "¡Hola! Me gustaría conseguir más información sobre esto.", 16:50:39) received Work pass + Supervisor pass but inspectTurn raised ambiguous_vehicle, unknown_stock, unbound_price (hold 16:51:41). Its draft correctly offered A559 Ninja 400 $3,594 and A558 BMW X1 xDrive20Li $11,606.
+- Root cause: the multiOffer clause splitter used /[,;]/ and therefore split inside the thousands-formatted "$3,594" at the comma; it also did not split the Spanish conjunction "y". Fix commit 9e68865, build 01a29eae: split on ";" or comma+whitespace (never thousands commas) plus y/e, and suppress unknown_stock only for a validated multiOffer. 716 tests pass, tsc/build pass. Tests now include the exact Spanish two-vehicle draft.
+- Recorded 965 hold as unnecessary (issue multi_offer_validator_false_positive), cleared it at 16:58:06 UTC after the fix deployed. Normal watchdog queued reply-watchdog-19313-1 at 16:59:04; reply 19331 was delivered 17:00:07-09 with draft_decision confidence 95 work=not_required supervisor=not_required, issues [], reply_quality_review ok. No manual message was sent.
+- 966 (two unreadable/unsupported inbound messages at 16:54:10) was classified necessary (unreadable_media) for staff. Final verdict counts: answer incorrect 4, hold necessary 7, hold unnecessary 8. Current holds 6 (835,876,905,918,930,966); pending was 1 normal job at 17:01 UTC. Quality Center shows corrected context/verdict rows.
