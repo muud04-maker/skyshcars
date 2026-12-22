@@ -1,92 +1,84 @@
-# Sky Cars — Conversation Quality Upgrade (2026-12-22 evening)
+# Sky Cars — Conversation Quality Upgrade (2026-12-22 evening, final)
 
-This is the persistent record for the targeted follow-up assignment. It continues the Sales Suite work
-recorded in SKYCARS_MASTER_HANDOVER.md and SKYCARS_PRODUCTION_STATUS.md. Scope was limited to AI
-conversation quality, Supervisor holds, Sales/Work/Supervisor cooperation, the Conversation Quality
-Control Center, and internal processing efficiency. Facebook, Group Reader, reports, quotations,
-shipping, payments, ads, website design and infrastructure were not changed.
+This record covers the targeted follow-up: unnecessary Supervisor holds, confidence-based Sales/Work/Supervisor cooperation, bounded automatic correction, the Conversation Quality Control Center, real mistake investigation and efficiency. Scope was limited to these; Facebook, Group Reader, reports, quotations, shipping, payments, ads, website design and infrastructure were not changed.
 
-## Deployment
+## Production release (final)
 
-- Code commit: cb0e444cc78cd06a1ea2e6b46deccb0549660458
-- Build: 01a29e0e-4631-794f-8add-5abe66fe7b67; log 2026-12-22_14-01-06_deploy.log; completed 14:03:36 UTC (22:03:36 +08), 2m21s, Node 22.
-- Previous live commit/build: a2fde61 / 01a29ddc. The latest code before this round was d9d96e2.
-- Fresh pre-upgrade backup: skycars_recovery/pre-conversation-quality-20261222-135723 (remote + local). db.sql.gz 418,008,259 bytes; SHA-256 fd3efdbb32a5d3fb57bedcaeafe75775ef91e036e0bffb5df10a6c287b266fef; dump tail complete; env.secure chmod600; app-last-source.tar.gz. Verified local SHA.
-- New additive tables created by ensureTurns on first quality page load: sales_consultations, sales_corrections, sales_quality_verdicts. No existing table was changed or dropped.
-- Production verification: 70/70 authenticated route crawl HTTP 200 after deploy; 0 console errors / failed requests; the same 3 pre-existing React hydration page errors remain. PTC Chrome visited all 8 Conversation Quality tabs; Owner report and Sales Suite still load. Worker ticks continued.
+- Feature commit cb0e444cc78cd06a1ea2e6b46deccb0549660458; initial build 01a29e0e (log 2026-12-22_14-01-06_deploy.log, completed 14:03:36 UTC), after fresh backup.
+- FINAL code commit/build: 5aef4c37ee3a1ee73203a23f74f95d607ba4ea65 / 01a29e32-4409-7e51-b4c9-bad1c662fe30, completed 14:43:08 UTC. current symlink verified. This docs update is deployed by a following docs-only build with unchanged code.
+- Live hotfix chain after initial release (all deployed via Hostinger main build):
+  - 8d6b674 — Conversation Inspector referenced nonexistent messages.delivery_status_updated_at; changed to real status_updated_at. Build 01a29e1c, 14:18:58 UTC.
+  - 21fe9a2 — false price_mismatch when a prior final offer and a separate shipping estimate share a sentence. Build 01a29e21, 14:24:18 UTC.
+  - 2bd98f3 — allow a clearly cued estimated all-in total (prior final + approved shipping range) in the price check. Build 01a29e2b, 14:35:24 UTC.
+  - 5aef4c3 — false identity_conflict for a stock-coded line whose trim makes its title longer than a same-title unit; honor the named stock code. Build 01a29e32, 14:43:08 UTC.
+- Previous live commit/build before this round: a2fde61 / 01a29ddc. Latest code before round: d9d96e2.
+- Fresh pre-upgrade backup: skycars_recovery/pre-conversation-quality-20261222-135723 (remote and local db.sql.gz 418,008,259 bytes, SHA-256 fd3efdbb32a5d3fb57bedcaeafe75775ef91e036e0bffb5df10a6c287b266fef, verified; env.secure chmod 600; app-last-source.tar.gz).
+- Additive tables created by ensureTurns on first quality page load: sales_consultations, sales_corrections, sales_quality_verdicts. No existing table was changed or dropped. Existing 60-second delay and unrelated systems are untouched.
 
-## Holds investigated
+## Hold investigation — final state
 
-### Since the Sales Suite deployment (all supervisor_waiting_for_staff events since 12:23 UTC)
+Read all 9 holds present at 14:00 UTC plus every new supervisor_waiting_for_staff event through 14:45 UTC (9 original + later 951/952/953/956/839 context). Actual classifications recorded in sales_quality_verdicts (actor quality-review-ops). Final counts: necessary 6, unnecessary 5.
 
-| Conversation | When | Classification | Outcome |
-|---|---|---|---|
-| 951 (twice) | 12:34, 12:40 | Incorrect safety detection: French space-thousand amounts and legitimate two-vehicle ad reply falsely blocked | Fixed in d9d96e2; hold cleared; delivered reply 19087 after correction |
-| 952 | 12:47 | Unreadable media (unsupported inbound) | Necessary; cleared by staff, staff photos sent, later normal handling |
-| 953 | 13:03 | Correctable conversation mistake: repeated introduction after a staff voice note; both reviewers said revise | Staff took over at 13:29 (human mode), so not current; new bounded auto-correction now handles this class in future |
-| 956 | 13:36 | Unreadable media (unsupported inbound, unanswered) | Necessary; staff later handled the message. After a new readable message at 14:11:34 the confidence-gated answer below was produced |
+- Necessary (6): 835 (financing/installment + unreadable staff edit: human financial decision), 876, 905, 918, 930, 956 (unreadable media [Unsupported message: unsupported] / missing information). 956 later got a readable message and was answered.
+- Unnecessary (5): 650 and 832 (stale "Supervisor fallback: the AI provider or independent verification is unavailable" holds from Dec 21 when the question was already answered, answered_through == latest_inbound, pending NULL); 907 (only a reaction after an answered turn; no pending); 956 (a NEW false hold after upgrade); 839 (a NEW false identity_conflict hold after upgrade).
+- Actions taken: 650/832/907 were released after verifying no unanswered message (cleared supervisor hold, needs_staff, ai_paused_until and pending, no message sent). 956 false hold was cleared after the relevant fix and again after the second fix; the normal watchdog requeued its latest unanswered message. 839 false hold was cleared after its fix and the normal watchdog requeued it. No manual customer message was sent and no historical reply was sent.
+- FINAL current supervisor_wait holds at 14:45 UTC: 5 (835, 876, 905, 918, 930), all necessary. Pending queue: 0. No new supervisor_waiting event after 14:24 except the now-resolved 956 (14:27) and 839 (14:28); neither is a hold now.
+- Since Sales Suite deployment before this round: 951 (twice; false French amount/two-vehicle block, fixed d9d96e2, answered 19087), 952 (unreadable media, cleared by staff), 953 (repeated intro after staff voice note; staff took over to human; new correction loop now covers), 956 (unreadable media, staff handled).
+- Holds reached by the new flow are deterministic issue -> Work -> Supervisor only when needed. Reviewer pass no longer means auto-send when a deterministic issue remains: we honoured the deterministic guard; that choice exposed three real false-positive rules during live field activity, now fixed (below).
 
-### Current holds at investigation time (9) and verdicts recorded
+## Live field activity and actual mistakes fixed this round
 
-We read every hold reason, state, and latest message context. Recorded in sales_quality_verdicts (actor quality-review-ops):
+1. 14:11:34–14:12:38 UTC, conversation 956 "Last price": confidence 95, work=not_required, supervisor=not_required, 0 reviewer model calls, draft reused, reply 19167 delivered in about 64 s, reply_quality_review ok. Price $3,494 after genuine last-price question (list $3,594; approved $100 negotiation). This is the first live proof of the confidence gate and the untouched 60 s queue.
+2. 14:14:58, 956 "With shipping is all much": confidence 25, Work pass + Supervisor pass, but inspectTurn flagged price_mismatch. Root cause: the draft sentence contained prior final $3,494 AND a separate shipping estimate $300–$500; the old line-level rule disallowed a prior-final price if the word shipping appeared. Fixed in 21fe9a2 (hasFreightEstimate + prior final above freight range). It blocked at 14:16; later attempts also blocked.
+3. After that fix the same case was blocked again because the draft added an estimated all-in total ($3,794–$3,994 / rounded $3,800–$4,000) on top of $3,494 + $300–$500. inspectTurn had no concept of an arithmetic total estimate. Fixed in 2bd98f3: when the line has a total/all-in/roughly cue and a freight estimate, accept a total within the prior-final/list price + approved shipping range with ±100 rounding tolerance. This blocked at 14:27.
+4. After that fix conversation 839 "Yamaha or Kawasaki" exposed identity_conflict on a correct 4-option list. Root cause: stock A553 2015 Yamaha MT-09 has trim_name 847cc, so carTitle included 847cc and did not match the line that named "2015 Yamaha MT-09"; another same-title unit A323 was placed in named instead, so the named set excluded the stock code. Fixed in 5aef4c3: if a stock-coded line names that unit's year/brand/model, include the codeUnit in the candidate named set. Full-inventory reproduction before: ['identity_conflict']; after: [] ids [116774,116748,116768,116771]. Blocked at 14:28.
+5. Both 956 and 839 were released only after the relevant fix was deployed and the standard watchdog (not AI Reply Now) created a fresh generation; the replies were accepted by the same deterministic checks and delivered. 956 reply 19188 at 14:37:05 (draft_decision confidence 95 not_required/not_required, reply_quality_review ok); 839 reply 19200 at 14:45:08 (confidence 95 not_required/not_required, quality review ok).
+6. Impact, stated plainly: because these false positives were in our upgrade and took several deploy cycles to fix, 956's latest unanswered message waited about 16 minutes and 839 about 17 minutes (from latest inbound to delivered reply); some 956 messages also had staff voice replies at 14:19 in between. We did not hide or ignore the blocks. Recovery used the normal watchdog, not a manual test message.
+7. Still open, not changed by this scope: conversation 955 (English chat, customer pasted a Chinese warehouse address) detected language zh and appended Chinese welcome links to an otherwise English reply. Documented as a language-context limitation, not a proven content error.
 
-- Necessary (6): 835 (financing/installment + unreadable staff edit = human financial/policy decision), 876, 905, 918, 930, 956 (unreadable media / missing information). 956 was later cleared by staff.
-- Unnecessary (3): 650 and 832 (stale “Supervisor fallback: provider/independent verification unavailable” holds from Dec 21 after the customer had already been answered; answered_through == latest_inbound, no pending); 907 (only a reaction after an answered turn; answered_through == latest_inbound, no pending).
-- The three unnecessary holds were released after verifying no unanswered message: cleared paused_by/needs_staff/ai_paused_until and pending reply, without sending any historical message. Post-release: pending 0; current supervisor_wait holds = 5 — all in the necessary set (835, 876, 905, 918, 930). We did not clear the necessary holds.
-- Holds reached by the new flow are deterministic issue -> Work -> Supervisor only when needed; Supervisor revise now becomes a bounded correction attempt instead of immediate hold.
+## Confidence-based agent behavior (deployed and tested)
 
-## Mistakes found and corrected / avoided
-
-1. Previous post-deploy period: wrong model year (conversation 4) - now guarded pre-send by d9d96e2 (from the previous assignment), still active.
-2. Previous period: false block of a correct French two-vehicle reply (951) - fixed by space-thousand parsing + multi-vehicle validation (d9d96e2), still active.
-3. Conversation 953: repetitive introduction after staff voice note; both models answered model_revise, the old gate put a Supervisor hold instead of a controlled correction. Root cause: no automatic correction loop for reviewer “revise”. New code allows at most two reviewer correction attempts per inbound/generation, revalidates the candidate with inspectTurn, then accepts or holds; persistent corrections are logged in sales_corrections. Staff had already taken over 953; no historical resend by this change.
-4. Historical hold reasons that were technical rather than business: provider-fallback holds 650/832 and reaction-only hold 907 were identified and resolved as above (no messages sent).
-5. Observed but not called a proven customer-facing error: conversation 955 (English conversation, customer pasted a Chinese warehouse address) detected language zh and appended Chinese welcome links to an otherwise English reply. Recorded as a language-context limitation for later; not changed in this limited scope because the reply content was correct and further language policy is a business decision.
-
-Confidence gate root cause: the previous early review called Work and Supervisor for every early turn even when all deterministic checks passed. New assessConsultation starts at 95 and moves below the consultation threshold (70) for deterministic issues, needsStaff flags, missing draft, or complaint/dispute wording. Confidence is a triage heuristic, not a probability; it never bypasses inspectTurn.
-
-## New agent behavior (implemented and tested)
-
-- Straightforward verified Sales answers: no extra model calls if deterministic check passes and confidence >=70. Live evidence: conversation 956 inbound “Last price” 14:11:34 -> draft_decision confidence 95 work=not_required supervisor=not_required at 14:11:41 -> draft_checked reused=true at 14:12:36 -> reply 19167 delivered 14:12:38 (about 64 s, latest-message delay preserved) -> reply_quality_review ok. The draft offered $3,494 (listed $3,594) only after a genuine “last price” request, within the approved $100 negotiation policy.
-- When confidence is <70 (issues/needsStaff/missing draft/complaint wording): Sales sends a structured request to Work (conversation, customer, inbound, generation, exact question, prior messages, language/country, destination, budget, current vehicle, inventory evidence, ad context, draft, original draft, uncertainty, business policy, checks done, required decision). The request/result is stored in sales_consultations (no hidden chain-of-thought).
-- Work decides pass/revise/hold with facts, evidence, remaining uncertainty, needs_supervisor. A valid revision is revalidated with inspectTurn and accepted without a Supervisor call; Work only escalates explicitly unresolved/conflict cases. Supervisor is consulted when Work is unresolved/holds/asks, or work is unavailable.
-- Supervisor can pass/hold or give a replacement reply; candidate revalidated. Maximum two automatic correction attempts per inbound/generation (attempt count loaded from sales_corrections and enforced). No recursive loops; each reviewer call reserves the existing shared budget atomically. Reviewer unavailable/skipped-limit/failed results are recorded and cause a clear reviewBlock (no send, no fabricated pass).
-- 60-second delay is untouched: NORMAL_REPLY_DEBOUNCE_SECONDS=60; no change to ai-queue.ts. Early preparation happens inside the wait.
+- assessConsultation starts 95; subtracts for deterministic issues, needsStaff flags, missing draft, complaint/dispute wording; below 70 triggers structured Work consultation. It is a triage heuristic, not a probability; inspectTurn always runs and is authoritative.
+- Direct Sales answers (clean verified draft, confidence >=70) call neither Work nor Supervisor. 60-second delay is untouched: NORMAL_REPLY_DEBOUNCE_SECONDS=60; no ai-queue.ts change. Early preparation remains inside the wait.
+- Below 70, Sales sends a structured request to Work: conversation/customer/inbound/generation, exact question, prior messages, language/country, destination/budget, current vehicle, relevant inventory evidence, ad context, sales draft + original draft, uncertainty, business policy, information already checked and required decision. Request and structured result are stored in sales_consultations (no hidden chain-of-thought). Reply options are only seen by internal reviewers, never sent directly.
+- Work returns pass/revise/hold + reason, facts, evidence, remaining_uncertainty, needs_supervisor. A valid Work revision is revalidated by inspectTurn and accepted without Supervisor. Supervisor is called when Work is unresolved/holds/asks, or Work is unavailable/failed/limit-skipped. Supervisor revision is revalidated and accepted if clean.
+- Maximum two automatic correction attempts per inbound/generation (count loaded from sales_corrections, enforced while Work/Supervisor revise). No recursion. Each review reserves the existing atomic shared budget. Unavailable/skipped-limit/failed reviewer results are recorded; unresolved turns get a clear reviewBlock and hold; no fabricated pass.
+- Live consultation evidence after the upgrade: 11 Work + 8 Supervisor completed calls across 18 draft decisions (several triggered by the false-positive hotfix path); 4 accepted corrections recorded. After all fixes, both recovered replies (14:37, 14:45) were confidence 95 with not_required/not_required, so zero reviewer calls.
 
 ## Conversation Quality Control Center
 
-Route: /admin/conversation-quality (AdminShell navigation under AI Agents; also linked from Sales Suite header). Owner/admin only; staff redirect to /admin. Uses existing AdminShell, Sales Suite CSS plus small quality.css. All eight tabs rendered live in PTC Chrome:
+/admin/conversation-quality, linked in AdminShell under AI Agents and from the Sales Suite header. Owner/admin only; staff redirect to /admin. All eight tabs loaded in PTC Chrome. Rebuild 8d6b674 fixed the inspector's messages timestamp field; after that the 956 inspector rendered its full timeline and turn evidence with no query failure.
 
-1. Quality overview — real metrics: customer conversations/questions, AI responses, direct answers, Work/Supervisor consultations, correction success rate, holds necessary/unnecessary, human assistance, unavailable reviews, average wait, average/median/P95 extra latency, duplicate dispatch checks, failed/uncertain deliveries, replies after answer, repeated customer questions. Definitions shown. Date range presets today/yesterday/7d/30d/custom.
-2. Conversation inspector — filters customer/conversation id, country, vehicle, agent, status, mistake keyword; chronological message timeline; per-turn evidence (inferred vehicle/price, ad context, confidence, Work/Supervisor decision, issues, reviewed draft, correction comparisons, dispatch/wait/delivery, post-delivery QA, next customer message, human intervention, escalation reason). Historical missing data is shown as unavailable, never fabricated.
-3. Agent consultations — sales_consultations list with request context, uncertainty, decision, facts/evidence, reply.
-4. Mistakes & corrections — sales_corrections attempts, outcomes and before/after compare; staff verdict counts; training corrections go through existing AI Training approval.
-5. Supervisor holds — all current holds with rule-based class, evidence and per-hold verdict form (necessary/unnecessary + optional release). Release refuses if unanswered messages exist.
+1. Quality overview — customer conversations/questions, AI responses, direct answers, Work/Supervisor consultations, accepted corrections, success rate, holds necessary/unnecessary, human assistance, unavailable/skipped reviewer count, average wait, median/P95 extra beyond 60 s, duplicates, failed/uncertain delivery, customer replies after answer, repeated customer questions. Definitions shown; range presets today/yesterday/7d/30d/custom.
+2. Conversation inspector — filters customer/conversation id, country, vehicle, agent, status, mistake keyword; timeline; per-turn evidence: inferred vehicle/price, ad context, confidence, not_required/model result, issues, reviewed draft, corrections, delivery, post-delivery QA, next customer message, human intervention, escalation reason. Historical missing evidence is labelled unavailable.
+3. Agent consultations — structured request context, uncertainty, decision, facts/evidence/reply.
+4. Mistakes & corrections — attempts, outcomes, before/after compare; staff verdict counts; correction goes to existing AI Training approval.
+5. Supervisor holds — current holds with rule classification, evidence and per-hold verdict form; release only when no unanswered message; it never sends.
 6. Human assistance — staff echo counts, human-mode conversations, takeover details.
-7. Response performance — accepted dispatch waits, extra beyond 60s, draft decision mix, unavailable/skipped reviewer counts.
-8. Customer engagement — accepted replies, customer replies after answer, stopped after 24h observation window, repeated question groups with examples.
+7. Response performance — accepted wait, extra beyond 60 s, decision mix, reviewer unavailable counts.
+8. Customer engagement — accepted replies, customer replies after, stopped >24h observation, repeated questions with examples.
 
-Administrator controls in the inspector: mark correct/incorrect/resolved; submit correction to the existing AI Training flow (pending approval); request Work or Supervisor review (recorded as quality_review_requested); escalate to human / takeover; view evidence. Actions require owner/admin session.
+Administrator controls: mark correct/incorrect/resolved; submit correction to AI Training; request Work or Supervisor review (recorded as quality_review_requested; it does NOT immediately call a model or send anything); escalate to human; hold verdict required. All actions check owner/admin session. "Request review" is an administrator flag, not automated model execution — no claim otherwise.
 
-## Measured before/after model work
+## Measured model work before/after
 
-- Window 13:02–14:03 UTC (before): 12 draft_decision events; all invoked Work (12); Supervisor was invoked in 11 (model_pass 9/9, pass/rules 1, revise/pass 1, revise/revise 1) = 23 reviewer model calls for 12 decisions.
-- After 14:03 UTC: first eligible live turn (956 “Last price”): 1 draft_decision with work=not_required, supervisor=not_required -> 0 reviewer model calls. sales_consultations count 0 (no consultation needed), deterministic checks clean. The reply went via 60s queue (64s end-to-end) with delivery success.
-- This is one after-deployment observation; not a general statistical claim. The restored/staged tests cover the low-confidence path (Work resolves; Supervisor escalation; unavailable capacity; two-attempt cap).
-- True performance stats require more traffic. Quality overview at 14:10 UTC (7d): 342 customer conversations, 1925 questions, 1299 AI responses, average wait 298s, median extra 4s, P95 extra 866s across accepted dispatches — includes manual AI Reply Now overrides and pre-upgrade traffic; use per-turn inspector for exact facts. Additional latency beyond the intentional delay is now defined and shown, not claimed as a historical guarantee.
-- Other efficiency: reviewed drafts are retained up to 30 days for inspection (saving stopped deleting after acceptance); no extra model calls for clean turns. No budget values changed.
+- 13:02–14:03 UTC before: 12 draft_decision events -> Work called 12, Supervisor 11 => 23 reviewer calls /12 decisions = 1.92.
+- 14:03–14:45 UTC after: 18 draft_decision events, 11 Work + 8 Supervisor completed calls => 19 calls /18 decisions = 1.06. Decision mix: 7 both model_pass, 1 Work pass + Supervisor revise, 3 Work revise accepted with no Supervisor, 7 not_required/not_required (zero reviewer calls). Seven of the Work+Supervisor pass cases were the false-positive hotfix path (blocked until deterministic rules fixed), so this is not a clean efficiency benchmark.
+- After final fixes: 14:37 (956) and 14:45 (839) both confidence 95 -> not_required/not_required -> zero reviewer calls; deterministic check clean.
+- Quality overview at 14:10 UTC (7d): 342 customer conversations, 1,925 questions, 1,299 AI responses, average accepted wait 298 s, median extra 4 s, P95 extra 866 s. Includes manual AI Reply Now overrides and pre-upgrade traffic; additional latency is now defined and displayed, not asserted as a historical guarantee.
+- Reviewed drafts retained up to 30 days for inspection; acceptance no longer deletes them. No budget values changed.
 
-## Test results
+## Tests and verification
 
-- 710/710 offline tests pass (new 79-consultation-quality has 6 tests: confidence gate, direct answer no model, Work structured request resolves without Supervisor, Supervisor escalation/revalidation, unavailable capacity block, two-attempt cap). Existing 704 tests unchanged except updating the ancient expectation that every early draft would call both models (it now tests deterministic repair/no extra model call). tsc --noEmit pass; npm run build pass.
-- Post-deploy authenticated 70-route crawl: 70/70 HTTP 200; same 3 pre-existing React hydration page errors, no new console errors.
-- PTC Chrome /admin/conversation-quality all 8 tabs loaded; screenshots in evidence/post/conversation-quality-*.webp.
-- Not tested live: an actual low-confidence Work/Supervisor consultation after deploy. It is covered by mocks/tests; the first live gated turn was high-confidence direct. Need more real traffic for field confirmation.
-- Data action verification: 9 sales_quality_verdicts rows inserted (6 necessary, 3 unnecessary); 3 holds cleared; no pending afterwards; no historical message sent. The 956 conversation later received new readable message and was answered successfully.
+- 713/713 offline tests pass. scripts/check-ai/79-consultation-quality.test.cjs now has 9 tests: confidence gate, direct answer with no model call, structured Work request resolves without Supervisor, Supervisor escalation + revalidation, unavailable capacity block, two-attempt cap, prior final + shipping sentence (21fe9a2), estimated total (2bd98f3), stock-code shared-title identity (5aef4c3).
+- tsc --noEmit and npm run build pass for every hotfix. Initial post-deploy 70-route authenticated crawl: 70/70 HTTP 200, 0 console errors / failed requests, same 3 pre-existing React page errors. PTC Chrome visited all 8 quality tabs.
+- Data actions: 11 sales_quality_verdicts rows (6 necessary, 5 unnecessary); 650/832/907 released without send; 956/839 released after fixes and recovered by watchdog, replies delivered and quality review ok. At 14:45 current supervisor_wait=5, pending=0.
+- Work/consultation path was exercised live by the false-positive investigations (sales_consultations 11 work + 8 supervisor, completed). No synthetic customer message was sent.
 
-## Remaining unresolved issues
+## Remaining / follow-up
 
-- Five current supervisor holds are kept as necessary (835 finance + unreadable edit; 876/905/918/930 unreadable media). Human staff must read media / decide payment.
-- Conversation 955 language detection (zh) append is documented as a potential quality issue; not fixed in this scope.
-- "Request Work/Supervisor review" records the request in ai_agent_events; it does not immediately call a model or send a customer reply. It is an administrator flag, not an automated review; no claim otherwise.
-- No persistent monitoring after session; Hostinger cron still runs both workers and the Quality visibility is on-demand.
+- Five old holds remain necessary: 835 finance + unreadable edit; 876/905/918/930 unreadable media. Human staff must read / decide.
+- Language-context issue at 955 remains documented (not fixed in this scope).
+- The live false-positive bugs show why the deterministic checker must be regression-guarded on real combinations; the three exact cases now have tests. Continue to watch blocked drafts.
+- Request Work/Supervisor review records only the request. No automatic background review job was added.
+- No persistent monitoring after session; Hostinger cron has both workers alive and quality visibility is on demand.
