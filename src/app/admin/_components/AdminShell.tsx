@@ -72,6 +72,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     id: 'ai-agents', label: 'AI Agents', icon: ShieldCheck, links: [
+      { href: '/admin/sales-suite', label: 'Sales suite', icon: ShieldCheck },
       { href: '/admin/ai-agents/supervisor', label: 'Supervisor AI', icon: ShieldCheck },
       { href: '/admin/ai-agents/work', label: 'Work Agent AI', icon: BrainCircuit },
       { href: '/admin/ai-agents/sales', label: 'Sales AI', icon: MessagesSquare },

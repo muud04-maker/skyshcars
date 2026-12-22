@@ -74,17 +74,25 @@ const norm = (r: any): AiCar => ({ ...r, id: Number(r.id), price_usd: r.price_us
   mileage_km: r.mileage_km == null ? null : Number(r.mileage_km), exact_photo_count: Number(r.exact_photo_count || 0) });
 
 /** Every car the AI may sell (newest first). */
-export async function loadAiCars(limit = 400): Promise<AiCar[]> {
+export function loadAiCars(limit?: number): Promise<AiCar[]> {
+  const scope = turnCatalog.getStore();
+  if (!scope || limit) return queryCars(limit);
+  return scope.cars ??= queryCars();
+}
+import { AsyncLocalStorage } from 'node:async_hooks';
+const turnCatalog = new AsyncLocalStorage<{cars?:Promise<AiCar[]>}>();
+export function withTurnCatalog<T>(fn:()=>Promise<T>) { return turnCatalog.run({}, fn); }
+async function queryCars(limit?: number): Promise<AiCar[]> {
   const cond = await aiCarSql('v');
-  return (await rows<any>(`SELECT ${CAR_COLS('v')} FROM vehicles v WHERE ${cond} ORDER BY v.created_at DESC, v.id DESC LIMIT ${Math.max(1, Math.min(1000, limit))}`)).map(norm);
+  return (await rows<any>(`SELECT ${CAR_COLS('v')} FROM vehicles v WHERE ${cond} ORDER BY v.created_at DESC, v.id DESC ${limit ? 'LIMIT '+Math.max(1,Math.floor(limit)) : ''}`)).map(norm);
 }
 
 /** Available cars that are NOT in the AI catalog: only names/stock numbers are used, never price or photos. */
-export async function loadDisabledCars(limit = 600) {
+export async function loadDisabledCars(limit?: number) {
   const { mode } = await getCatalogSetting();
   if (mode === 'all') return [];
   return (await rows<any>(`SELECT v.id,v.stock_no,v.category,v.brand,v.model,v.trim_name,v.model_year FROM vehicles v
-    WHERE ${sellableVehicleSql('v')} AND v.ai_enabled=0 ORDER BY v.created_at DESC LIMIT ${limit}`))
+    WHERE ${sellableVehicleSql('v')} AND v.ai_enabled=0 ORDER BY v.created_at DESC ${limit ? 'LIMIT '+Math.max(1,Math.floor(limit)) : ''}`))
     .map(r => ({ id: Number(r.id), stock_no: r.stock_no, category: r.category, brand: r.brand, model: r.model, trim_name: r.trim_name, model_year: r.model_year == null ? null : Number(r.model_year) }));
 }
 
@@ -98,12 +106,13 @@ export type ReferralInventoryRow = {
   id: number; stock_no: string; category: string | null; brand: string | null; model: string | null;
   trim_name: string | null; model_year: number | null; price_usd: number | null; ai_enabled: boolean;
 };
-export async function loadReferralInventory(limit = 800): Promise<ReferralInventoryRow[]> {
+export async function loadReferralInventory(limit?: number): Promise<ReferralInventoryRow[]> {
   await ensureAiCatalog();
-  const cap = Math.max(1, Math.min(2000, Number(limit) || 800));
-  return (await rows<any>(`SELECT v.id,v.stock_no,v.category,v.brand,v.model,v.trim_name,v.model_year,v.ai_enabled,
-      CASE WHEN v.ai_enabled=1 THEN v.price_usd ELSE NULL END price_usd
-    FROM vehicles v WHERE ${sellableVehicleSql('v')} ORDER BY v.created_at DESC, v.id DESC LIMIT ${cap}`))
+  const cap = limit ? 'LIMIT '+Math.max(1,Math.floor(limit)) : '';
+  const permission = (await getCatalogSetting()).mode==='all' ? '1' : 'v.ai_enabled';
+  return (await rows<any>(`SELECT v.id,v.stock_no,v.category,v.brand,v.model,v.trim_name,v.model_year,${permission} ai_enabled,
+      CASE WHEN ${permission}=1 THEN v.price_usd ELSE NULL END price_usd
+    FROM vehicles v WHERE ${sellableVehicleSql('v')} ORDER BY v.created_at DESC, v.id DESC ${cap}`))
     .map(r => ({
       id: Number(r.id), stock_no: r.stock_no, category: r.category || null, brand: r.brand || null,
       model: r.model || null, trim_name: r.trim_name || null,

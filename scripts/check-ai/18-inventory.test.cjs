@@ -96,7 +96,7 @@ test('11. "cars under $7000" filters by price', () => {
 
 test('12/13. only AI-enabled Available rows can appear (catalog query is the source)', () => {
   const compose = read('src/lib/sales-compose.ts');
-  assert.ok(compose.includes('loadAiCars(300)'), 'answers come from the AI catalog query');
+  assert.ok(compose.includes('loadAiCars()'), 'answers come from the AI catalog query');
   const catalog = read('src/lib/ai-catalog.ts');
   assert.ok(catalog.includes('aiCarSqlFor'), 'catalog mode + ai_enabled + Available enforced');
   // a car that is not in the passed list can never be returned

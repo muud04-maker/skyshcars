@@ -1,3 +1,5 @@
+import { reviewedReply,reserveSend,finishSend,afterAccepted } from './turn-oversight';
+import { refreshCustomerMemory } from './customer-memory';
 /*
   Production wiring of the ONE reply path (logic: ai-rules/engine-core.ts).
   Every trigger uses it: WhatsApp webhook, Messenger webhook, return-to-AI catch-up, "AI reply now",
@@ -29,11 +31,11 @@ const deps: EngineDeps = {
   },
   tryLock: id => tryLock(id),
   unlock: (id, t) => unlock(id, t),
-  getState: async id => { const s = await getState(id); return { answered_through_id: s.answered_through_id, ai_paused_until: s.ai_paused_until ? s.ai_paused_until.getTime() : null }; },
-  lastAnsweredOutboundId: async id => Number((await one<any>(`SELECT MAX(id) id FROM messages WHERE conversation_id=? AND direction='outbound' AND sender IN ('ai','human')`, [id]))?.id || 0),
+  getState: async id => { const s = await getState(id); return { needs_staff:s.needs_staff,needs_staff_reason:s.needs_staff_reason,blocked:s.paused_by==='supervisor_wait'||(s.paused_by==='admin' && Number(s.ai_paused_until)>Date.now()),answered_through_id: s.answered_through_id, ai_paused_until: s.ai_paused_until ? s.ai_paused_until.getTime() : null }; },
+  lastAnsweredOutboundId: async id => Number((await one<any>(`SELECT MAX(id) id FROM messages WHERE conversation_id=? AND direction='outbound' AND sender IN ('ai','human') AND COALESCE(delivery_status,'')<>'failed'`, [id]))?.id || 0),
   burst: async (id, afterId, ignoreStale=false) => (await rows<any>(`SELECT id,message_type,body,external_message_id FROM messages
       WHERE conversation_id=? AND sender='customer' AND direction='inbound' AND id>? ${ignoreStale ? '' : `AND created_at >= (NOW() - INTERVAL ${STALE_HOURS} HOUR)`}
-      ORDER BY id ASC LIMIT 20`, [id, afterId])).map(r => ({ ...r, id: Number(r.id) })),
+      ORDER BY id ASC`, [id, afterId])).map(r => ({ ...r, id: Number(r.id) })),
   referralIds: async ids => {
     if (!ids.length) return new Set<number>();
     try { return new Set((await rows<any>(`SELECT message_id FROM chat_referrals WHERE message_id IN (${ids.map(() => '?').join(',')})`, ids)).map(x => Number(x.message_id))); }
@@ -45,9 +47,9 @@ const deps: EngineDeps = {
       : await one<any>(`SELECT COUNT(*) n FROM messages WHERE conversation_id=? AND direction='inbound' AND id<?`, [conv.id, firstId]);
     return Number(r?.n || 0) === 0;
   },
-  lastOutboundBody: async (id, beforeId) => (await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender IN ('ai','human') AND id<? ORDER BY id DESC LIMIT 1`, [id, beforeId]))?.body || null,
-  lastAiBody: async (id, beforeId) => (await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender='ai' AND id<? ORDER BY id DESC LIMIT 1`, [id, beforeId]))?.body || null,
-  recentOutboundBodies: async (id, beforeId, limit) => (await rows<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender IN ('ai','human') AND id<? ORDER BY id DESC LIMIT ${Math.max(1,Math.min(10,Number(limit)||5))}`, [id, beforeId])).map((x:any)=>String(x.body||'')).filter(Boolean),
+  lastOutboundBody: async (id, beforeId) => (await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender IN ('ai','human') AND COALESCE(delivery_status,'')<>'failed' AND id<? ORDER BY id DESC LIMIT 1`, [id, beforeId]))?.body || null,
+  lastAiBody: async (id, beforeId) => (await one<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender='ai' AND COALESCE(delivery_status,'')<>'failed' AND id<? ORDER BY id DESC LIMIT 1`, [id, beforeId]))?.body || null,
+  recentOutboundBodies: async (id, beforeId, limit) => (await rows<any>(`SELECT body FROM messages WHERE conversation_id=? AND direction='outbound' AND sender IN ('ai','human') AND COALESCE(delivery_status,'')<>'failed' AND id<? ORDER BY id DESC LIMIT ${Math.max(1,Math.min(10,Number(limit)||5))}`, [id, beforeId])).map((x:any)=>String(x.body||'')).filter(Boolean),
   hasNewerCustomerMessage: async (id, afterId) => !!(await one<any>(`SELECT id FROM messages WHERE conversation_id=? AND sender='customer' AND direction='inbound' AND id>? AND created_at >= (NOW() - INTERVAL ${STALE_HOURS} HOUR) LIMIT 1`, [id, afterId])),
   markAnswered: (id, through) => markAnswered(id, through),
   channelReady: conv => conv.channel === 'website' ? true : conv.channel === 'whatsapp' ? whatsappConfigured() : conv.channel === 'facebook',
@@ -65,7 +67,7 @@ const deps: EngineDeps = {
   turnState: async (id) => {
     const r = await one<any>(`SELECT
       (SELECT COALESCE(MAX(m.id),0) FROM messages m WHERE m.conversation_id=? AND m.sender='customer' AND m.direction='inbound') last_in,
-      (SELECT COALESCE(MAX(m.id),0) FROM messages m WHERE m.conversation_id=? AND m.sender IN ('ai','human') AND m.direction='outbound') last_out,
+      (SELECT COALESCE(MAX(m.id),0) FROM messages m WHERE m.conversation_id=? AND m.sender IN ('ai','human') AND m.direction='outbound' AND COALESCE(m.delivery_status,'')<>'failed') last_out,
       (SELECT UNIX_TIMESTAMP(MAX(m.created_at)) FROM messages m WHERE m.conversation_id=? AND m.sender='customer' AND m.direction='inbound') last_in_at,
       (SELECT UNIX_TIMESTAMP(s2.last_staff_at) FROM conversation_state s2 WHERE s2.conversation_id=?) staff_at`, [id, id, id, id]).catch(() => null);
     return {
@@ -77,16 +79,20 @@ const deps: EngineDeps = {
   welcomeAlreadySent: key => welcomeAlreadySent(key),
   claimWelcome: (key, cid, convId) => claimWelcome(key, cid, convId),
   releaseWelcome: key => releaseWelcome(key),
-  compose: i => composeReply(i),
+  compose: i => reviewedReply(i,false),
+  finishSend,afterAccepted,
   sendText: async (conv, text) => {
     if (conv.channel === 'whatsapp') return sendWhatsApp(conv.external_user_id, text);
     if (conv.channel === 'website') return null;
     const { sendMessenger } = await import('./facebook');
-    return sendMessenger(conv.external_user_id, text);
+    const acknowledgement=await sendMessenger(conv.external_user_id, text);
+    if(!acknowledgement) throw new Error('Missing Messenger acknowledgement');
+    return acknowledgement;
   },
   storeOutbound: async (id, text, o) => {
     const messageId=await outbound(id, 'ai', text, o.model || undefined, { externalId: o.externalId || null, status: o.status || null, error: o.error || null });
     if(o.status!=='failed'){
+      await refreshCustomerMemory(id).catch(()=>null);
       await import('./agent-control').then(m=>m.verifyAppliedGuidance(id,messageId,text)).catch(()=>0);
       try{
         const vehicle=await one<any>(`SELECT v.stock_no,v.price_usd,v.brand,v.model
@@ -119,10 +125,24 @@ const deps: EngineDeps = {
 };
 
 /** Produce and send at most one reply for the unanswered customer burst of this chat. */
-export async function runReplyEngine(conversationId: number, opts: { trigger: Trigger; force?: boolean } = { trigger: 'webhook' }): Promise<EngineResult> {
+export async function runReplyEngine(conversationId: number, opts: { trigger: Trigger; force?: boolean; generation?:string|null; prepareOnly?:boolean } = { trigger: 'webhook' }): Promise<EngineResult> {
   const setting=await one<any>("SELECT enabled FROM agent_control_settings WHERE agent='sales' LIMIT 1").catch(()=>null);
   if(setting&&Number(setting.enabled)!==1)return { status:'skipped', reason:'agent_disabled' };
-  return runEngine(deps, conversationId, opts);
+  const local:EngineDeps={...deps,
+    sendPhotos:async(conv,id,plan)=>{
+      if(conv.channel==='facebook' && plan?.status==='sending'){
+        const {sendMessengerPhoto}=await import('./facebook');
+        for(const item of [plan,...(plan.more||[])]) for(const url of item.images){
+          const fresh=await deps.loadConversation(id);
+          if(!fresh || !['ai','both'].includes(fresh.mode)) return;
+          const ext=await sendMessengerPhoto(conv.external_user_id,url);
+          await outbound(id,'ai',item.title||'Vehicle photo','sales',{type:'image',mediaUrl:url,externalId:ext,status:'sent'});
+        }
+      } else await deps.sendPhotos(conv,id,plan);
+    },
+    compose:i=>reviewedReply(i,!!opts.prepareOnly,opts.generation),
+    reserveSend:(id,last,token,d)=>reserveSend(id,last,token,d,opts.generation)};
+  return runEngine(local, conversationId, {...opts,queued:opts.generation!==undefined});
 }
 
 /** Called from webhooks: never throws. */

@@ -110,7 +110,7 @@ test('a takeover during composing also stops the send', async () => {
 
 test('the pre-send gate cannot duplicate a reply', () => {
   const src = read(ENGINE);
-  assert.ok(src.includes('await deps.markAnswered(conversationId, lastId); // before sending'), 'answered marker written before the send');
+  assert.ok(src.indexOf('await deps.reserveSend(')>0 && src.indexOf('await deps.reserveSend(')<src.indexOf('await deps.sendText(') && src.lastIndexOf('await deps.markAnswered(conversationId, lastId);')>src.indexOf('await deps.sendText('), 'reserve before send and mark after acceptance');
   assert.ok(src.includes('if (st.answered_through_id >= lastId && !opts.force)'), 'a second runner cannot answer the same turn');
   assert.ok(src.includes('tryLock(conversationId)'), 'one worker per chat');
 });
@@ -203,4 +203,36 @@ test('the named historical cases are covered by anonymised fixtures elsewhere in
   assert.ok(/photos of stock 829/.test(all), 'the delivered-promise failure (conv#130)');
   assert.ok(/staff_replied_during_compose/.test(all), 'the staff race (conv#35/#51)');
   assert.ok(/budget/.test(all), 'budget filters');
+});
+
+test('preparation composes but never sends or consumes the pending turn',async()=>{
+ const s=makeStore();inbound(s,'How much?');
+ const r=await runEngine(makeDeps(s),1,{trigger:'sweep',prepareOnly:true});
+ assert.equal(r.reason,'prepared');assert.equal(s.sent.length,0);assert.equal(s.answered,0);
+});
+test('confirmed rejection can retry and photo failures do not replay the text',async()=>{
+ const s=makeStore();inbound(s,'How much?');const d=makeDeps(s);
+ let seen=[];d.finishSend=async(a,b,status)=>seen.push(status);
+ d.sendText=async()=>{throw Object.assign(new Error('rejected'),{response:{status:400}})};
+ assert.equal((await runEngine(d,1,{trigger:'sweep'})).status,'failed');assert.equal(s.answered,0);
+ d.sendText=async()=>{s.sent.push('ok');return 'id'};
+ d.compose=async()=>({text:'Here are the photos.',photoPlan:{status:'sending',images:['x']}});
+ d.sendPhotos=async()=>{throw Error('image failed')};
+ await runEngine(d,1,{trigger:'sweep'});await runEngine(d,1,{trigger:'sweep'});
+ assert.deepEqual(seen,['rejected','accepted']);assert.equal(s.sent.length,1);
+});
+test('ambiguous transport timeout is held for reconciliation',async()=>{
+ const s=makeStore();inbound(s,'How much?');const d=makeDeps(s);
+ let result;d.finishSend=async(a,b,status)=>result=status;
+ d.sendText=async()=>{throw Error('timeout')};
+ await runEngine(d,1,{trigger:'sweep'});assert.equal(result,'uncertain');assert.equal(s.answered,0);
+});
+test('supervisor hold survives a new customer message',async()=>{
+ const s=makeStore();inbound(s,'How much?');const d=makeDeps(s);
+ d.getState=async()=>({blocked:true,answered_through_id:0});
+ await runEngine(d,1,{trigger:'sweep'});assert.equal(s.sent.length,0);assert.ok(!s.composed);
+});
+test('stale generation denied at the final boundary',async()=>{
+ const s=makeStore();inbound(s,'How much?');const d=makeDeps(s);d.reserveSend=async()=>false;
+ await runEngine(d,1,{trigger:'sweep',queued:true});assert.equal(s.sent.length,0);assert.equal(s.answered,0);
 });

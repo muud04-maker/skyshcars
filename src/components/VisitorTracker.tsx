@@ -34,7 +34,7 @@ export default function VisitorTracker() {
   const lastKey = useRef('');
 
   useEffect(() => {
-    if (!pathname || pathname.startsWith('/admin') || pathname.startsWith('/lab') || pathname.startsWith('/photo-lifecycle-test')) return;
+    if (!pathname || pathname.startsWith('/offer/') || pathname.startsWith('/admin') || pathname.startsWith('/lab') || pathname.startsWith('/photo-lifecycle-test')) return;
     const intent: Record<string, string> = {};
     for (const key of ['q', 'brand', 'model', 'category', 'stock', 'vehicle', 'body', 'fuel', 'destination']) {
       const value = searchParams.get(key);
@@ -65,7 +65,7 @@ export default function VisitorTracker() {
 
   useEffect(() => {
     function trackAction(eventType: 'whatsapp_click' | 'quote_submit') {
-      if (!pathname || pathname.startsWith('/admin') || pathname.startsWith('/lab')) return;
+      if (!pathname || pathname.startsWith('/offer/') || pathname.startsWith('/admin') || pathname.startsWith('/lab')) return;
       const payload = JSON.stringify({
         visitor_id: storedId(window.localStorage, 'skycars_visitor'),
         session_id: storedId(window.sessionStorage, 'skycars_visit'),

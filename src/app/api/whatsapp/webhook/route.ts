@@ -7,7 +7,7 @@ import { agentEvent } from '../../../../lib/agent-events';
 import { scheduleReply } from '../../../../lib/sales-engine';
 import { clearAiReply, clearStaffFlag, ensureConversationState, flagForStaff, pauseAi, scheduleAiReply } from '../../../../lib/conversation-state';
 import { REPLY_DEBOUNCE_SECONDS } from '../../../../lib/ai-rules/ai-queue';
-import { processDueAiReplies } from '../../../../lib/ai-queue-worker';
+import { processDueAiReplies, preparePendingReply } from '../../../../lib/ai-queue-worker';
 import { storeReferral } from '../../../../lib/referrals';
 import { staffPauseMinutes } from '../../../../lib/staff';
 import { isStaffEcho, looksLikeBusinessEcho } from '../../../../lib/ai-rules/staff';
@@ -241,7 +241,10 @@ async function handle(m: any, contacts: any[], referral?: any) {
   */
   if (typeof after === 'function') {
     after(async () => {
-      await new Promise((r) => setTimeout(r, REPLY_DEBOUNCE_SECONDS * 1000 + 2000));
+      await Promise.all([
+          new Promise((r) => setTimeout(r, REPLY_DEBOUNCE_SECONDS * 1000 + 2000)),
+          new Promise(r=>setTimeout(r,6000)).then(()=>preparePendingReply(Number(c.id))).catch(()=>console.error('DRAFT_REVIEW_FAILED'))
+        ]);
       await processDueAiReplies(5).catch((e) => console.error('AI_FIRST_PROCESS', e));
     });
   }
@@ -273,6 +276,13 @@ export async function POST(req: Request) {
       const v = ch.value || {};
       for(const s of v.statuses||[]){
         statusCount++;
+        if(s.id && s.status==='failed'){
+          const failed=await one<any>("SELECT conversation_id FROM messages WHERE external_message_id=? AND sender='ai' LIMIT 1",[String(s.id)]).catch(()=>null);
+          if(failed){
+            await flagForStaff(Number(failed.conversation_id),'WhatsApp reported a failed delivery. Check the customer message.').catch(()=>{});
+            await db().execute("UPDATE sales_dispatch SET status='delivery_failed' WHERE conversation_id=? AND external_id=?",[failed.conversation_id,String(s.id)]).catch(()=>{});
+          }
+        }
         if(s.id) await db().execute('UPDATE messages SET delivery_status=?,status_updated_at=NOW() WHERE external_message_id=?',[String(s.status||''),String(s.id)]).catch(()=>{});
       }
       // Part 6: staff replies from the WhatsApp app (Meta echoes them back to us).

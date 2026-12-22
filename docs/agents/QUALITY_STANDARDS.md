@@ -1,0 +1,2 @@
+# Quality criteria
+Answer each part of the latest question in the customer's language. Lead with the verified price when asked. Use short sentences, one useful next question at most, and no repeated introduction. Never request a stock number. Separate vehicle price, estimated shipping and confirmed quotes. If records conflict, request staff review. An incomplete lookup cannot justify an out-of-stock claim. Never promise media outside the approved photo plan. Let the buyer change direction at any stage.

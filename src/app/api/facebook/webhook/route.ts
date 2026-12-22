@@ -4,7 +4,7 @@ import { scheduleReply } from '../../../../lib/sales-engine';
 import { storeReferral } from '../../../../lib/referrals';
 import { scheduleAiReply } from '../../../../lib/conversation-state';
 import { REPLY_DEBOUNCE_SECONDS } from '../../../../lib/ai-rules/ai-queue';
-import { processDueAiReplies } from '../../../../lib/ai-queue-worker';
+import { processDueAiReplies, preparePendingReply } from '../../../../lib/ai-queue-worker';
 import { checkSignature } from '../../../../lib/meta';
 import { dbConfigured } from '../../../../lib/db';
 
@@ -38,7 +38,10 @@ export async function POST(req: Request) {
         await scheduleAiReply(Number(c.id), REPLY_DEBOUNCE_SECONDS, mid || null).catch(() => {});
         if (typeof after === 'function') {
           after(async () => {
-            await new Promise((r) => setTimeout(r, REPLY_DEBOUNCE_SECONDS * 1000 + 2000));
+            await Promise.all([
+          new Promise((r) => setTimeout(r, REPLY_DEBOUNCE_SECONDS * 1000 + 2000)),
+          new Promise(r=>setTimeout(r,6000)).then(()=>preparePendingReply(Number(c.id))).catch(()=>console.error('DRAFT_REVIEW_FAILED'))
+        ]);
             await processDueAiReplies(5).catch(() => {});
           });
         }

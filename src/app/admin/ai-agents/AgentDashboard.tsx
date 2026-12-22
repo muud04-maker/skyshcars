@@ -176,6 +176,7 @@ export default function AgentDashboard({ view }: { view: Role }) {
     <nav className="agentTabs" aria-label="AI agent workspaces">
       {(['supervisor', 'work', 'sales'] as Role[]).map(role => <a key={role} className={view === role ? 'selected' : ''} href={'/admin/ai-agents/' + role}>{ROLES[role].name}</a>)}
       <a href="/admin/ai-agents/human">Human Agent</a>
+      <a href="/admin/ai-agents/oversight">Reply oversight</a>
     </nav>
 
     {error && <div role="alert" className="agentAlert error">{error}</div>}

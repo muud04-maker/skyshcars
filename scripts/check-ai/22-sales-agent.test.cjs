@@ -71,7 +71,7 @@ test('13. referral / current car / matched record are the vehicle sources (prior
 
 test('14/29. alternatives come from the AI Catalog only, max 3', () => {
   const compose = read('src/lib/sales-compose.ts');
-  assert.ok(compose.includes('loadAiCars(300)'), 'AI-enabled Available rows only');
+  assert.ok(compose.includes('loadAiCars()'), 'AI-enabled Available rows only');
   // Still max 3 alternatives; the customer's rejected-vehicle list is applied too (upgrade items 50/78).
   assert.ok(compose.includes('alternatives(cats, current, { limit: 3, excludeStocks:'));
   const catalog = read('src/lib/ai-catalog.ts');
@@ -118,10 +118,10 @@ test('21/22/23/24. the inbox updates live without breaking the draft or duplicat
 
 test('25. a failed queue attempt is never silent: diagnostics + bounded retries', () => {
   const worker = read('src/lib/ai-queue-worker.ts');
-  assert.ok(worker.includes('recordAiQueueAttempt'), 'records every attempt');
+  assert.ok(worker.includes('pending_last_attempt_at=NOW()'), 'records every attempt');
   assert.ok(worker.includes('MAX_ATTEMPTS'));
   assert.ok(worker.includes('flagForStaff(id, ') && worker.includes('gave_up'), 'gives up visibly instead of hanging');
-  assert.ok(worker.includes("action: 'retry'"), 'bounded retry');
+  assert.ok(worker.includes('attempts<MAX_ATTEMPTS') && worker.includes('INTERVAL 60 SECOND'), 'bounded retry');
   const state = read('src/lib/conversation-state.ts');
   assert.ok(state.includes('pending_last_result') && state.includes('pending_attempts'));
   const desk = read('src/app/admin/_components/ConversationDesk.tsx');

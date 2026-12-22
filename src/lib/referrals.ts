@@ -249,7 +249,7 @@ export async function resolveReferral(
     */
     const q = text;
     if (q) {
-      const inventory = await loadReferralInventory(800).catch(() => []);
+      const inventory = await loadReferralInventory().catch(() => []);
       const decision = rankReferralCandidates(q, inventory as any, { price: referralPrice(q), stock: referralStock(q) });
       if (decision.kind === 'one') {
         const id = Number(decision.vehicle.id);
@@ -286,7 +286,7 @@ export async function resolveReferral(
       const tokens = normalize(q).split(' ').filter((t) => t.length >= 4);
       const hint = tokens.length ? await patternHintForTokens(tokens, { category: wantCategory }).catch(() => null) : null;
       if (hint) {
-        const inventory = await loadReferralInventory(800).catch(() => []);
+        const inventory = await loadReferralInventory().catch(() => []);
         const named = inventory.find((v: any) => hint.value && String(hint.value).toLowerCase().includes(String(v.model || '').toLowerCase()) && String(v.model || '').length >= 3);
         if (named) {
           const v = await vehicleSummary(Number(named.id));

@@ -1,3 +1,4 @@
+import { agentPlaybook } from '../agent-playbooks';
 import { callAgentJson } from './model';
 import { createWorkflowJob, workflowEvidence, workflowEvent } from '../agent-workflow';
 import { instructionSafetyError } from '../knowledge';
@@ -27,7 +28,7 @@ export async function runSalesAgent(input: { question?: string; customerId?: num
 
   let proposal: any = null;
   try {
-    proposal = await callAgentJson({ system: SALES_SYSTEM, context, temperature: 0.25, maxTokens: 700 });
+    proposal = await callAgentJson({ system: (await agentPlaybook('sales'))+'\n'+SALES_SYSTEM, context, temperature: 0.25, maxTokens: 700 });
   } catch (e: any) {
     const top = (context.priority_customers || [])[0];
     proposal = {

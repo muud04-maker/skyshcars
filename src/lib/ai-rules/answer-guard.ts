@@ -10,7 +10,7 @@
   of the verified sources (facts, policy, knowledge, staff replies). Everything else is sent.
 */
 
-const AMOUNT = /(?:\$|usd\s?|us\$)\s?(\d[\d,]*(?:\.\d+)?)\s?(k\b)?|(\d[\d,]*(?:\.\d+)?)\s?(k\b)?\s?(?:usd|dollars?|\$)/gi;
+const AMOUNT = /(?:\$|usd\s?|us\$)\s?(\d[\d,]*(?:\.\d+)?)\s?(k\b)?|(\d[\d,]*(?:\.\d+)?)\s?(k\b)?\s?(?:usd|dollars?|\$)(?!\s*\d)/gi;
 
 const norm = (n: string, k?: string) => {
   const v = Number(String(n).replace(/,/g, ''));

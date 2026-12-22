@@ -11,8 +11,12 @@ export async function agentPlaybook(agent: PlaybookAgent): Promise<string> {
   if (hit && Date.now() - hit.at < 300000) return hit.text;
   let text = '';
   for (const dir of [path.join(process.cwd(), 'docs', 'agents'), path.join(process.cwd(), '..', 'docs', 'agents')]) {
-    try { text = await readFile(path.join(dir, FILES[agent]), 'utf8'); if (text.trim()) break; } catch {}
+    try {
+      const parts=await Promise.all([FILES[agent],'COMPANY_CONSTITUTION.md','AGENT_COMMUNICATION.md','CUSTOMER_MEMORY.md','QUALITY_STANDARDS.md','SALES_EXAMPLES.md'].map(file=>readFile(path.join(dir,file),'utf8')));
+      if(parts.every(part=>part.trim())) {text=parts.join('\n\n');break;}
+    } catch {}
   }
+  if(!text) throw new Error("Incomplete playbook for "+agent);
   cache.set(agent, { at: Date.now(), text });
   return text;
 }

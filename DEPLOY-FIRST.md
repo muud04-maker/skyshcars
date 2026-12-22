@@ -1,0 +1,36 @@
+# Sky Cars Sales Suite
+
+This release includes Reply Oversight below. Follow the Hostinger rollout steps in this file. Existing shipping and order functions remain as installed. No new Trust & Verification Center or order, payment or shipment manager is included.
+
+## Sales suite rollout
+
+- Open /admin/sales-suite as an owner or admin. Confirm the eight new sc_ tables are created automatically. Check both worker timestamps after two scheduled runs. The workers update check-ins after responding. The health panel checks configuration, publishing exceptions, queue delay and database size. SC_BACKUP_AT is an optional timestamp from your backup process. Verify actual restores separately.
+- On a staging copy with test data, open Pipeline, save a stage, record a loss reason, review a correction in AI Training, and run Training Lab. Scores are triage hints. Review the chat before acting. Won and Lost are manual. Owner statistics and ad attribution cover up to 1,000 recent unarchived chats. Use a unique exact referral source ID for the campaign Facebook reference. Enter ad spend for that same sample. No ad is launched here.
+- Create a test quote for eligible inventory, open the private link, print to PDF, record interest, revoke, then check the link again. Verify that a price change or sold status disables acceptance. Anyone with a link can express interest. Verify identity in chat. The link contains no customer details. Treat links and access logs as private. WhatsApp sharing opens a manual recipient picker.
+- In Inventory add only public, authorized HTTPS inspection and video links. Supplier signals, shared photo URLs and competitor reference prices need staff review. No automatic repricing. On an available listing test the six-language inquiry selector and watch a price, then lower it in staging and revisit in the same browser. The device watch is local and does not send notifications.
+- Daily WhatsApp digest is off by default. Only after owner consent, configure SC_OWNER_NUMBER with one international number, digits only, SC_OWNER_TEMPLATE with an approved template name accepting one body text parameter, SC_OWNER_LANGUAGE with its language code and SC_OWNER_UTC_HOUR with 0–23. Set SC_OWNER_REPORT=enabled. The automation cron claims at most one report each UTC day during that hour. Check provider status before manually resending any uncertain report. No customer messages are sent by this feature.
+- For rollback disable the digest and restore the previous application tree, retaining the database and media. Revoke still-active links before switching versions. The old app ignores the added tables.
+
+# Sky Cars • Reply oversight release
+
+Upgrade for the existing Sky Cars Next.js + MySQL installation. The ZIP root is the app root. This guide supersedes older release notes. Do not run historical seed SQL against production.
+
+## Hostinger rollout
+
+1. Back up the current code, database and any locally stored uploads. Retain Hostinger secrets, the existing MySQL database, domain, persistent media and bridge sessions. Test in an isolated staging copy with outbound credentials disabled first. Never point staging at the live queue.
+2. Unpack into a new release directory. Use Node 24 and the existing environment. From the root run `npm ci && npm run check:ai && npx tsc --noEmit && npm run build`. For a managed host use npm ci, build command `npm run build` (next build --webpack), start command `npm start`. Keep docs/agents with the app. No Windows dependencies or compiled cache are included. This file is a source release. A GitHub deployment must use the same updated tree or it can overwrite this update.
+3. The existing automatic schema setup needs CREATE, ALTER, INDEX and normal data permissions. The two new tables sales_turn_reviews and sales_dispatch are created on first use. Open /admin/ai-agents/oversight as an administrator after startup. Check database, playbooks, credentials, automation pause, and agent toggles. Existing settings remain in place. Enable Supervisor before Work if either is off. Sales must be on. Confirm AI catalogue eligibility and current advertisements in Admin.
+4. Run the existing protected `node tools/skycars-cron.mjs` every minute with the server environment loaded, including NEXT_PUBLIC_SITE_URL and AUTOMATION_CRON_SECRET. It calls BOTH /api/cron/ai-replies and /api/cron/automation. Do not add a second schedule if both already run. The dedicated ai-replies endpoint owns reply recovery and the watchdog. Automation alone is insufficient. Keep existing supplier, group and social services separate.
+5. Before real traffic, test with an authorized staff number. Send two messages 20 seconds apart. Expect silence until at least 60 seconds after the second, then one response. Verify the new oversight log and actual provider delivery. Test takeover mid-countdown, a multilingual ad referral, a cheaper alternative, photos, and an unavailable unit. Check that a fresh inbound replaces an older draft. Verify no automatic outreach before the existing seven-day follow-up and consent checks. Monitor overdue, rejected and uncertain dispatches.
+
+## How reviews work
+
+WhatsApp and Messenger retain the 60-second delay after the latest inbound. Webhook post-response work attempts draft preparation after six seconds. A minute cron can recover some missed preparations. Actual send time also depends on job scheduling, server lifetime, model and channel latency. Website chat and explicit manual replies retain their existing timing. The early pass can update internal customer context and staff tasks. It cannot send a customer message.
+
+All service reply paths use rule checks. Early drafts can receive sequential Work and Supervisor model reviews within the existing shared admin budgets and cooldowns. These calls use provider credits. Defaults are 12 Work and 6 Supervisor calls daily with 5 and 10 minute cooldowns. Rules-only review is possible when agents are off, budgets are exhausted, the provider fails, a draft expires or evidence changes. The dashboard distinguishes model decisions from rules. A Work revision requires Supervisor approval and local checks. The system cannot guarantee semantic correctness in every language. Staff should review unresolved cases.
+
+The dispatch ledger separates acceptance from confirmed delivery. A definite rejection can retry, up to three attempts total. For uncertain or stalled sends, check provider records and the staff inbox before replying manually. Do not delete dispatch records to trigger retries. Supervisor holds are conversation-specific. After resolving a case, use the existing return-to-AI control and check the next new message. Delivery exceptions for scheduled Work follow-ups use the existing Supervisor safety hold. Existing admin-approved template follow-ups remain a separate pathway.
+
+## Rollback
+
+Pause automation, stop the new workers, reconcile any in-flight dispatches and save the queue state. Restore the previous application release and its prior cron configuration without dropping the two additive tables. Review pending messages before re-enabling. Avoid restoring an old database over newer customer messages. The release contains no production database backup, live credentials or WhatsApp sessions.

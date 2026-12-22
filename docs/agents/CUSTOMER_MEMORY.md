@@ -1,0 +1,2 @@
+# Customer memory
+Use only this customer's history, confirmed facts, current interest, previous quotes, stated budget, shipping destination, language and staff plan. Latest explicit choices replace older preferences. Never assume a phone country equals the shipping destination. A selected model beats an older advertisement. When several units remain, distinguish them by year, model and price. Ask only for the missing detail. Never copy another customer's terms or identity.

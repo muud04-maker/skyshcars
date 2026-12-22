@@ -29,8 +29,8 @@ test('14. a second message 30s later resets the deadline', () => {
 
 test('15. two customer messages produce ONE reply (worker runs the one-reply engine)', () => {
   const worker = read('src/lib/ai-queue-worker.ts');
-  assert.ok(worker.includes('runReplyEngine(id, { trigger: \'sweep\'') && worker.includes("startsWith('reply-watchdog-')"), 'single engine call per chat (watchdog replies may be forced)');
-  assert.ok(worker.includes('clearAiReply(id)'), 'deadline cleared after processing');
+  assert.ok(worker.includes('runReplyEngine(id, { trigger: \'sweep\'') && worker.includes("trigger: 'sweep', generation"), 'single engine call per chat (watchdog respects latest queue generation)');
+  assert.ok(worker.includes('pending_generation <=> ?'), 'deadline cleared after processing');
 });
 
 test('16. a staff reply cancels the pending AI reply', () => {

@@ -123,9 +123,11 @@ test('the vehicle named in the last customer messages beats an older stored curr
   assert.ok(a > 0 && b > a, 'recent messages are checked before the stored current car');
 });
 
-test('offline fallback answers business questions with the closest staff answer', () => {
+test('offline fallback uses approved policy without copying staff text across customers', () => {
   const ai = read('src/lib/ai.ts');
-  assert.match(ai, /if\(staffAnswer&&!vehicleQuestion&&!plan\)return staffAnswer;/);
+  assert.doesNotMatch(ai, /return staffAnswer;/);
+  assert.match(ai,/paymentPolicyAnswer\(policy\)/);
+  assert.match(ai,/shippingEstimateFor\(policy,category\)/);
   assert.match(read('src/lib/sales-compose.ts'), /staffAnswer: playbook\.refs\[0\]\?\.a/);
 });
 

@@ -1,3 +1,5 @@
+import BuyerPanel from '../../../components/BuyerPanel';
+import {asset} from '../../../lib/sales-suite';
 import {notFound} from 'next/navigation';
 import type {Metadata} from 'next';
 import {getVehicle,getVehicleMedia,getVehicles} from '../../../lib/vehicles';
@@ -31,6 +33,7 @@ export default async function Detail({params}:{params:Promise<{id:string}>}){
   const images:string[]=media.map((m:any)=>m.url);
   const hasRepresentativePhotos=media.some((m:any)=>m.is_representative);
   const status=String(v.status||'available');
+  const links=await asset(Number(v.id));
   const statusText=status==='pending_verification'?'check availability':status.replaceAll('_',' ');
   const title=vehicleTitle(v);
   const sx=typeof v.specs==='object'&&v.specs?v.specs:(()=>{try{return JSON.parse(v.specs||'{}')}catch{return{}}})();
@@ -83,6 +86,7 @@ export default async function Detail({params}:{params:Promise<{id:string}>}){
         <div className="specGrid">{knownSpecs.map(([label,value])=><div key={label}><small>{label}</small><b>{String(value)}</b></div>)}</div>
         {unknownSpecs.length>0&&<p className="specNote">Additional details available on request: {unknownSpecs.join(', ')}.</p>}
         <div className="detailTools"><FavoriteButton vehicle={lite}/><CompareButton vehicle={lite}/></div>
+        {status==="available"&&<BuyerPanel stock={String(v.stock_no)} price={Number(v.price_usd)} video={links?.video} inspection={links?.inspection}/>}
         <div className="detailActions">
           {status==='sold'
             ? <><a className="btn wa" href={vehicleWhatsAppLink(v)} target="_blank" rel="noreferrer">Ask About a Similar Vehicle</a><a className="btn" href={'/vehicles?stock=available&brand='+encodeURIComponent(String(v.brand||''))}>Find Similar Vehicle</a></>

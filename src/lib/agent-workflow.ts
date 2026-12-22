@@ -192,7 +192,7 @@ export async function workflowEvidence(job: WorkflowJob | null, perspective: 'sa
   let verifiedInventory:any=null;
   let businessPolicy:any=null;
   try {
-    const cars:any[]=await import('./ai-catalog').then(m=>m.loadAiCars(400));
+    const cars:any[]=await import('./ai-catalog').then(m=>m.loadAiCars());
     const groups:any={};
     for(const c of cars){const k=String(c.category||'other'); (groups[k]??=[]).push(c);}
     const summarize=(g:any[])=>({count:g.length,cheapest:g.slice().sort((a,b)=>Number(a.price_usd||1e12)-Number(b.price_usd||1e12)).slice(0,3).map((v:any)=>({stock:v.stock_no,title:[v.model_year,v.brand,v.model,v.trim_name].filter(Boolean).join(' '),price_usd:Number(v.price_usd||0)})),newest:g.slice().sort((a,b)=>new Date(b.created_at||0).getTime()-new Date(a.created_at||0).getTime()).slice(0,5).map((v:any)=>({stock:v.stock_no,title:[v.model_year,v.brand,v.model,v.trim_name].filter(Boolean).join(' '),price_usd:Number(v.price_usd||0)}))});

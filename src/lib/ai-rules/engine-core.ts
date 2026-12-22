@@ -34,7 +34,7 @@ export type ComposeIn = {
   /** Admin dry-run note used to test a proposed instruction before activation. Never sent directly. */
   testNote?: string;
 };
-export type ComposeOut = { text: string; lang?: string; model?: string | null; vehicleId?: number | null; photoPlan?: any; needsStaff?: string | null; facts?: any; notes?: string[]; allowedNames?: string[] };
+export type ComposeOut = { usedSalesModel?:boolean; reviewBlock?:string; guidanceIds?: number[]; finalOffer?:number; text: string; lang?: string; model?: string | null; vehicleId?: number | null; photoPlan?: any; needsStaff?: string | null; facts?: any; notes?: string[]; allowedNames?: string[] };
 
 export type EngineDeps = {
   sleep(ms: number): Promise<void>;
@@ -70,6 +70,9 @@ export type EngineDeps = {
   claimWelcome(key: string, customerId: number | null, conversationId: number): Promise<boolean>;
   releaseWelcome(key: string): Promise<void>;
   compose(i: ComposeIn): Promise<ComposeOut>;
+  reserveSend?(id:number,through:number,token:string,composed:ComposeOut):Promise<boolean>;
+  finishSend?(id:number,through:number,status:string,externalId?:string|null):Promise<void>;
+  afterAccepted?(id:number,through:number,composed:ComposeOut,text:string):Promise<void>;
   sendText(conv: Conv, text: string): Promise<string | null>;
   storeOutbound(id: number, text: string, o: { externalId?: string | null; status?: string; model?: string | null; error?: string | null }): Promise<number | null | void>;
   sendPhotos(conv: Conv, id: number, plan: any): Promise<void>;
@@ -88,7 +91,7 @@ export function customerKey(channel: string, externalUserId: string) {
   return channel === 'facebook' ? `fb:${id}` : channel === 'website' ? `w:${id}` : `p:${id.replace(/\D/g, '')}`;
 }
 
-export async function runEngine(deps: EngineDeps, conversationId: number, opts: { trigger: Trigger; force?: boolean; burstWaitMs?: number }): Promise<EngineResult> {
+export async function runEngine(deps: EngineDeps, conversationId: number, opts: { trigger: Trigger; force?: boolean; burstWaitMs?: number; prepareOnly?:boolean; queued?:boolean }): Promise<EngineResult> {
   const conv = await deps.loadConversation(conversationId);
   if (!conv || !['whatsapp', 'facebook', 'website'].includes(conv.channel)) return { status: 'skipped', reason: 'not_a_chat' };
   let token: string | null = null;
@@ -106,6 +109,7 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       // staff PAUSE still applies (a pause only silences the turn the human answered).
       const turn = (!opts.force && deps.turnState) ? await deps.turnState(conversationId).catch(() => null) : null;
       const state = await deps.getState(conversationId);
+      if ((state as any).blocked) return {status:'skipped',reason:'administrative_hold'};
       const paused = state.ai_paused_until && state.ai_paused_until > deps.now();
       if (paused && opts.trigger !== 'manual') {
         const customerSpokeAfterStaff = !!(turn && turn.lastInboundAtMs && (!turn.lastStaffAtMs || turn.lastInboundAtMs > turn.lastStaffAtMs));
@@ -120,6 +124,7 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       // writes again - no timer ever reactivates it. "AI Reply Now" (force) is the explicit override.
       if (!opts.force && turn) {
         if (turn.lastOutboundId > turn.lastInboundId) {
+          if(opts.prepareOnly) return {status:'skipped',reason:'staff_replied'};
           await deps.markAnswered(conversationId, turn.lastInboundId).catch(() => {});
           await deps.event(conversationId, null, 'reply', 'ignored', { reason: 'waiting_for_customer', trigger: opts.trigger });
           result = { status: 'skipped', reason: 'waiting_for_customer' };
@@ -135,6 +140,7 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       const recentOut = deps.recentOutboundBodies ? await deps.recentOutboundBodies(conversationId, Number(burst[0].id), 5).catch(() => []) : (lastOut ? [lastOut] : []);
       const lastAi = deps.lastAiBody ? await deps.lastAiBody(conversationId, Number(burst[0].id)).catch(() => null) : null;
       const decision = opts.force ? { reply: true, reason: 'manual' } : decideReply({ burst: msgs, firstContact, lastOutbound: lastOut, recipient: conv.external_user_id, recentOutbound: recentOut });
+      if(opts.prepareOnly && !decision.reply) return {status:'skipped',reason:decision.reason};
       if (!decision.reply) {
         await deps.markAnswered(conversationId, lastId);
         await deps.event(conversationId, lastExt, 'reply', 'ignored', { reason: decision.reason });
@@ -172,6 +178,12 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
         referralHint: referral?.hint || null, referralCandidates: referral?.candidates || null, referralAdvertisedPrice: referral?.advertisedPrice ?? null,
         referralCampaignId: referral?.campaignId ?? null, referralInstructions: referral?.campaignInstructions ?? null });
 
+      if(opts.prepareOnly) return {status:'skipped',reason:'prepared',composed};
+      if(composed.reviewBlock){
+        await deps.flagStaff(conversationId,composed.reviewBlock);
+        return {status:'skipped',reason:'review_blocked'};
+      }
+      if(opts.queued && await deps.hasNewerCustomerMessage(conversationId,lastId)) return {status:'skipped',reason:'superseded'};
       // More messages arrived while composing: answer them together in the next round.
       if (round < 2 && await deps.hasNewerCustomerMessage(conversationId, lastId)) continue;
       const now = await deps.loadConversation(conversationId);
@@ -189,9 +201,10 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       let welcome = false;
       let text: string;
       if (composed.needsStaff) {
+        composed.photoPlan=null;
         // No verified answer: flag the chat for staff, send ONE short holding line, then WAIT for the owner.
         await deps.flagStaff(conversationId, composed.needsStaff);
-        await deps.holdForStaff(conversationId).catch(() => {});
+
         const lastOut = await deps.lastOutboundBody(conversationId, Number.MAX_SAFE_INTEGER).catch(() => null);
         if (isHolding(lastOut)) {
           // Never repeat the holding message.
@@ -271,11 +284,10 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
       if (!opts.force && deps.turnState) {
         const freshTurn = await deps.turnState(conversationId).catch(() => null);
         if (freshTurn) {
-          const customerSpokeAfterStaff = !!freshTurn.lastInboundAtMs
-            && (!freshTurn.lastStaffAtMs || freshTurn.lastInboundAtMs > freshTurn.lastStaffAtMs);
-          if (freshTurn.lastOutboundId > freshTurn.lastInboundId && !customerSpokeAfterStaff) {
+          if (freshTurn.lastOutboundId > freshTurn.lastInboundId) {
             await deps.markAnswered(conversationId, freshTurn.lastInboundId).catch(() => {});
             await deps.event(conversationId, lastExt, 'reply', 'ignored', { reason: 'staff_replied_during_compose' });
+            if(welcome) await deps.releaseWelcome(key);
             result = { status: 'skipped', reason: 'staff_replied_during_compose' };
             break;
           }
@@ -283,25 +295,45 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
             // A newer customer message arrived while composing: answer it in the next round instead of
             // sending a reply that is already out of date.
             await deps.event(conversationId, lastExt, 'reply', 'ignored', { reason: 'newer_customer_message_during_compose' });
+            if(welcome) await deps.releaseWelcome(key);
             result = { status: 'skipped', reason: 'newer_customer_message_during_compose' };
             break;
           }
         }
         const freshConv = await deps.loadConversation(conversationId).catch(() => null);
         if (freshConv && !['ai', 'both'].includes(String(freshConv.mode || 'ai'))) {
-          result = { status: 'skipped', reason: 'staff_took_over_during_compose' };
+          if(welcome) await deps.releaseWelcome(key);
+            result = { status: 'skipped', reason: 'staff_took_over_during_compose' };
           break;
         }
       }
 
-      await deps.markAnswered(conversationId, lastId); // before sending: a crash or timeout can never cause a second send
+      if(deps.reserveSend && !await deps.reserveSend(conversationId,lastId,token,composed).catch(()=>false)){
+        if(welcome) await deps.releaseWelcome(key);
+        return {status:'skipped',reason:'send_blocked'};
+      }
+      let accepted=false;
       try {
         const extId = await deps.sendText(conv, text);
+        accepted=true;
+        await deps.finishSend?.(conversationId,lastId,'accepted',extId);
+        await deps.markAnswered(conversationId, lastId);
+        if(composed.needsStaff) await deps.holdForStaff(conversationId).catch(()=>{});
+        await deps.afterAccepted?.(conversationId,lastId,composed,text).catch(()=>{});
         await deps.storeOutbound(conversationId, text, { externalId: extId, model: composed.model || null });
         await deps.event(conversationId, lastExt, 'reply', 'ok', { trigger: opts.trigger, reason: decision.reason, merged: burst.length, welcome, vehicle_id: composed.vehicleId || null });
-        if (composed.photoPlan) await deps.sendPhotos(conv, conversationId, composed.photoPlan);
+        if (composed.photoPlan) await deps.sendPhotos(conv, conversationId, composed.photoPlan).catch(async()=>{
+          await deps.flagStaff(conversationId,'Text sent. Photo delivery needs review.');
+        });
         result = { status: 'sent', reason: decision.reason, reply: text, welcome, composed };
       } catch (e: any) {
+        if(accepted || (deps.finishSend && (!e?.response || e.response.status>=500 || e.response.status===408))){
+          await deps.finishSend?.(conversationId,lastId,accepted?'accepted':'uncertain').catch(()=>{});
+          await deps.flagStaff(conversationId,'Check delivery before retrying this message').catch(()=>{});
+          await deps.event(conversationId,lastExt,'delivery_uncertain','needs_staff',{accepted});
+          return {status:'skipped',reason:'delivery_uncertain'};
+        }
+        await deps.finishSend?.(conversationId,lastId,'rejected');
         const detail = e?.response?.data?.error || e?.response?.data || e?.message || String(e);
         await deps.storeOutbound(conversationId, text, { status: 'failed', model: composed.model || null, error: typeof detail === 'string' ? detail : JSON.stringify(detail).slice(0, 300) }).catch(() => {});
         // Delivery failed: release the welcome claim so the one-time welcome is never burned

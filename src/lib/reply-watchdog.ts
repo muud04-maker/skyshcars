@@ -45,7 +45,12 @@ export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes
         AND m.direction='inbound' AND COALESCE(m.body,'') NOT LIKE '[Unsupported message: reaction]%'
         AND COALESCE(m.body,'') NOT LIKE '[Unsupported message: edit]%'
     )
-    WHERE c.archived_at IS NULL
+    WHERE c.archived_at IS NULL AND c.mode IN ('ai','both')
+      AND COALESCE(s.paused_by,'') <> 'supervisor_wait'
+      AND (s.ai_paused_until IS NULL OR s.ai_paused_until<=NOW())
+      AND COALESCE(s.pending_last_result,'') NOT LIKE 'gave_up%'
+      AND li.id>COALESCE(s.answered_through_id,0)
+      AND NOT EXISTS (SELECT 1 FROM messages sys WHERE sys.conversation_id=c.id AND sys.sender='system' AND sys.id>li.id)
       AND li.id > (SELECT COALESCE(MAX(m2.id),0) FROM messages m2 WHERE m2.conversation_id=c.id
         AND m2.sender IN ('ai','human') AND m2.direction='outbound')
       AND s.pending_ai_reply_at IS NULL
@@ -77,10 +82,6 @@ export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes
         continue;
       }
       if (opts.dryRun) { results.push({ conversation_id: id, action: 'would_remind', attempts, waiting_minutes: r.waiting_minutes, last_inbound_id: lastId }); continue; }
-      // Only a Supervisor hold may pause a customer. Generic AI guard flags are retried.
-      await db().execute("UPDATE conversations SET mode='ai' WHERE id=? AND mode='human'", [id]).catch(() => null);
-      await db().execute(`UPDATE conversation_state SET needs_staff=0,needs_staff_reason=NULL,needs_staff_at=NULL,ai_paused_until=NULL,paused_by=NULL,
-        answered_through_id=? WHERE conversation_id=?`, [Math.max(0, Number(r.last_outbound_id || 0)), id]);
       const attemptNo = attempts + 1;
       await db().execute(`INSERT INTO reply_watchdog_state(conversation_id,last_inbound_id,attempts,status) VALUES(?,?,1,'queued')
         ON DUPLICATE KEY UPDATE attempts=attempts+1,status='queued'`, [id, lastId]);
@@ -96,7 +97,12 @@ export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes
           priority: 96, expiresAt: new Date(Date.now() + 60 * 60 * 1000), persistent: false,
           executionMode: 'guidance', completionCondition: 'Sales sends a real reply to the customer answering their latest message.'
         }).catch(e => { throw new Error('Work reminder failed: ' + String(e?.message || e)); });
-      await scheduleAiReply(id, 2, `reply-watchdog-${lastId}-${attemptNo}`);
+      const [claim]:any=await db().execute(`UPDATE conversation_state s JOIN conversations c ON c.id=s.conversation_id
+        SET s.pending_ai_reply_at=DATE_ADD(NOW(),INTERVAL 2 SECOND),s.pending_generation=?,s.pending_attempts=0
+        WHERE c.id=? AND c.mode IN ('ai','both') AND s.pending_ai_reply_at IS NULL
+        AND COALESCE(s.paused_by,'')<>'supervisor_wait' AND (SELECT MAX(id) FROM messages WHERE conversation_id=c.id)=?`,
+        [`reply-watchdog-${lastId}-${attemptNo}`,id,lastId]);
+      if (!claim.affectedRows) continue;
       results.push({ conversation_id: id, action: 'reminded_and_queued', attempts: attemptNo, guidance_id: guidanceId, waiting_minutes: waited });
     } catch (e: any) {
       results.push({ conversation_id: id, action: 'error', error: String(e?.message || e).slice(0, 300) });

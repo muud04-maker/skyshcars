@@ -53,7 +53,7 @@ export function ensureConversationState() {
 
 export type ChatState = {
   conversation_id: number; current_vehicle_id: number | null; current_vehicle_source: string | null; slots: Record<string, any>;
-  needs_staff: boolean; needs_staff_reason: string | null; ai_paused_until: Date | null; answered_through_id: number; last_staff_at: Date | null;
+  paused_by?:string|null; needs_staff: boolean; needs_staff_reason: string | null; ai_paused_until: Date | null; answered_through_id: number; last_staff_at: Date | null;
   pending_ai_reply_at: Date | null;
 };
 
@@ -63,11 +63,11 @@ export async function getState(conversationId: number): Promise<ChatState> {
   await ensureConversationState();
   // New state rows start "answered" up to our last outbound message, so old history is never treated as a new burst.
   await db().execute(`INSERT IGNORE INTO conversation_state(conversation_id,answered_through_id)
-    SELECT ?, COALESCE((SELECT MAX(id) FROM messages WHERE conversation_id=? AND direction='outbound'),0)`, [conversationId, conversationId]);
+    SELECT ?, COALESCE((SELECT MAX(id) FROM messages WHERE conversation_id=? AND direction='outbound' AND COALESCE(delivery_status,'')<>'failed'),0)`, [conversationId, conversationId]);
   const r = await one<any>(`SELECT * FROM conversation_state WHERE conversation_id=?`, [conversationId]);
   return {
     conversation_id: conversationId, current_vehicle_id: r?.current_vehicle_id ? Number(r.current_vehicle_id) : null,
-    current_vehicle_source: r?.current_vehicle_source || null, slots: parse(r?.slots), needs_staff: !!Number(r?.needs_staff),
+    current_vehicle_source: r?.current_vehicle_source || null, slots: parse(r?.slots), paused_by:r?.paused_by||null, needs_staff: !!Number(r?.needs_staff),
     needs_staff_reason: r?.needs_staff_reason || null, ai_paused_until: r?.ai_paused_until ? new Date(r.ai_paused_until) : null,
     answered_through_id: Number(r?.answered_through_id || 0), last_staff_at: r?.last_staff_at ? new Date(r.last_staff_at) : null,
     pending_ai_reply_at: r?.pending_ai_reply_at ? new Date(r.pending_ai_reply_at) : null,
@@ -77,8 +77,8 @@ export async function getState(conversationId: number): Promise<ChatState> {
 /** Queue the AI reply for this chat `seconds` from now (durable: survives restarts, resets each message). */
 export async function scheduleAiReply(conversationId: number, seconds: number, generation?: string | null) {
   await getState(conversationId);
-  await db().execute(`UPDATE conversation_state SET pending_ai_reply_at=(NOW() + INTERVAL ? SECOND), pending_generation=? WHERE conversation_id=?`,
-    [Math.max(1, Math.round(Number(seconds) || 60)), generation ? String(generation).slice(0, 80) : null, conversationId]);
+  await db().execute(`UPDATE conversation_state SET pending_ai_reply_at=(NOW() + INTERVAL ? SECOND), pending_generation=?, pending_attempts=0 WHERE conversation_id=?`,
+    [Math.max(1, Math.round(Number(seconds) || 60)), (generation?.startsWith("reply-watchdog-") ? "reply-watchdog-" : "") + crypto.randomUUID(), conversationId]);
 }
 
 /** A reply was sent / skipped / cancelled: nothing is pending any more. */
@@ -117,7 +117,7 @@ export async function saveSlots(conversationId: number, slots: Record<string, an
 /** Flags the chat for staff while the AI stays ON (never switches the chat to HUMAN). */
 export async function flagForStaff(conversationId: number, reason: string) {
   await getState(conversationId);
-  await db().execute(`UPDATE conversation_state SET needs_staff=1, needs_staff_reason=?, needs_staff_at=COALESCE(needs_staff_at,NOW()) WHERE conversation_id=?`, [reason.slice(0, 255), conversationId]);
+  await db().execute(`UPDATE conversation_state SET needs_staff=1, needs_staff_reason=?, needs_staff_at=COALESCE(needs_staff_at,NOW()) WHERE conversation_id=? AND COALESCE(paused_by,'')<>'supervisor_wait'`, [reason.slice(0, 255), conversationId]);
   await import('./agent-events').then(m=>m.agentEvent(conversationId,null,'staff_flag','needs_staff',{reason:String(reason||'').slice(0,500)})).catch(()=>null);
 }
 export async function clearStaffFlag(conversationId: number) {

@@ -3,7 +3,7 @@ import axios from 'axios';
 import { one, rows } from './db';
 import { history } from './conversations';
 import { activeKnowledge } from './knowledge';
-import { memoryForConversation, refreshCustomerMemory } from './customer-memory';
+import { memoryForConversation } from './customer-memory';
 import {ensureLast50Vehicles} from './inventory-seed';
 import { exactPhotoSql, sellableVehicleSql, whatsappPhotosForVehicle } from './exact-photos';
 import { aiCarSql, aiCarById, catalogCounts, loadAiCars, loadDisabledCars } from './ai-catalog';
@@ -65,7 +65,7 @@ async function findVehicles(text: string) {
     if (r.length) return r;
     try { const sa=await import('./stock-alias'); const ids=await sa.stockAliasVehicleIds(stock); if(ids.length){ const ar=await rows<any>(`SELECT ${cols} FROM vehicles WHERE id IN (${ids.map(()=>'?').join(',')}) AND ${aiCond}`, ids); if(ar.length)return ar; } } catch {}
   }
-  const cars = await loadAiCars(400);
+  const cars = await loadAiCars();
   const m = matchVehicles(text, cars as any);
   if (m.kind === 'one' && m.vehicle) return cars.filter(c => c.id === Number(m.vehicle!.id));
   if (m.kind === 'candidates' && m.list?.length) {
@@ -296,7 +296,7 @@ async function photoBackedMatchFor(text: string, conversationId?: number): Promi
       if (budget > 0) want.maxPrice = budget;
     }
     if (!want.category && !want.bodyType) return null; // nothing to go on: ask which vehicle
-    const cars = await loadAiCars(300);
+    const cars = await loadAiCars();
     const matches = cars.filter((c: any) => {
       if (Number(c.exact_photo_count || 0) <= 0) return false;
       if (want.category && !want.bodyType && String(c.category || '') !== want.category) return false;
@@ -438,7 +438,7 @@ SALES RULES:
 - Only vehicles in matching_vehicles / available_inventory_by_brand are for sale. Never offer anything else.
 - If requested_but_not_available lists a stock number, say plainly that it is reserved, sold or no longer available, and offer available alternatives.
 - If the exact requested vehicle is not listed, say it is not currently listed and offer sourcing. Ask only for missing details.
-- Shipping prices may only come from confirmed_rates. If no confirmed rate exists, explain briefly that the team must confirm it; continue helping in chat instead of immediately sending the customer away to a form.
+- Distinguish policy shipping ranges (estimates only) from exact confirmed_rates. If no confirmed rate exists, use the approved shipping range and explain briefly that the team must confirm it; continue helping in chat instead of immediately sending the customer away to a form.
 - For payment details, bank details, inspections, finance, guarantees, or anything not in verified facts/knowledge, say the team will confirm. For discount / best-price / last-price requests, follow the OWNER-APPROVED NEGOTIATION POLICY exactly (max USD 100 off the vehicle price; once only; never discount shipping or fees).
 - You may show the stock number next to a vehicle, but never ask the customer for one. Talk naturally about models and prices (for example 'the 2021 Kawasaki Ninja at $3,594'). A website link is not required unless the link rules above say it is useful.
 - Never claim a photo is the exact vehicle unless the verified listing has that photo.
@@ -498,10 +498,7 @@ function photoLine(plan?:PhotoPlan|null){
 
 function deterministicFallback(text:string,facts:any,past:any[],plan?:PhotoPlan|null,staffAnswer?:string){
   const p=photoLine(plan);
-  // Business question (location, payment, process) and the model is unavailable: answer the way our
-  // staff answered the same question in other chats, instead of a generic vehicle list.
-  const vehicleQuestion=!!(facts?.matching_vehicles?.length)&&/\b(price|how much|photo|picture|image|available|stock|car|bike|motorcycle)\b/i.test(text);
-  if(staffAnswer&&!vehicleQuestion&&!plan)return staffAnswer;
+  // Staff examples guide tone only. Never replay another customer’s response verbatim.
   if(plan?.status==='sending'||plan?.wanted)return p;
   const base=deterministicText(text,facts,past);
   return p?`${p}\n\n${base}`:base;
@@ -526,7 +523,7 @@ function deterministicText(text:string,facts:any,past:any[]){
 
 ${chosen.map((v:any)=>compactVehicleLine(v,includeLink)).join('\n')}
 
-What budget and type of car are you looking for?`;
+Which of these would you like to see in more detail?`;
   }
   const summary=Array.isArray(facts?.available_inventory_by_brand)?facts.available_inventory_by_brand:[];
   if(/\b(what cars|what.*have|available|inventory|stock|cars.*now|vehicles.*now|do you have car)\b/i.test(lower) && summary.length){
@@ -559,12 +556,23 @@ export async function salesReply(text: string, conversationId?: number, photoPla
   if (photoPlan) (facts as any).photo_request = { status: photoPlan.status, vehicle: photoPlan.title || null, stock_no: photoPlan.stockNo || null, photo_count: photoPlan.images.length,
     also_sending: (photoPlan.more || []).map(m => ({ vehicle: m.title, stock_no: m.stockNo })), wanted: photoPlan.wanted || undefined };
 
+  const safeFallback=async()=>{
+    if(!photoPlan && /\b(payment|how (?:can|do) i pay|shipping|freight|delivery)\b/i.test(text)){
+      const {getBusinessPolicy,paymentPolicyAnswer,shippingEstimateFor}=await import('./business-policy');
+      const policy=await getBusinessPolicy();
+      if(/\b(payment|how (?:can|do) i pay)\b/i.test(text))return paymentPolicyAnswer(policy);
+      const category=extractTerms(text).category || facts.current_vehicle?.category || (facts.matching_vehicles?.length===1?facts.matching_vehicles[0].category:null);
+      if(category) return shippingEstimateFor(policy,category);
+      return 'Are you shipping a car or a motorcycle?';
+    }
+    return deterministicFallback(text,facts,past,photoPlan,opts.staffAnswer);
+  };
   // Explicit history questions are answered from the real stored transcript, not guessed by the model.
   if (/(chat between us|our chat|previous chat|earlier messages|remember|what did i say|history)/i.test(text) && past.some(m=>m.sender==='customer')) {
     return deterministicFallback(text,facts,past,photoPlan,opts.staffAnswer);
   }
 
-  if (!process.env.DEEPSEEK_API_KEY) return deterministicFallback(text,facts,past,photoPlan,opts.staffAnswer);
+  if (!process.env.DEEPSEEK_API_KEY) return safeFallback();
   /*
     Part 13/14: context in a fixed order (latest turn -> referral -> current vehicle -> recent history
     -> memory/preferences -> catalog facts -> knowledge -> shipping -> approved lessons) and SAFE
@@ -591,7 +599,7 @@ export async function salesReply(text: string, conversationId?: number, photoPla
   const transcript = transcriptLines(recent, CONTEXT_LIMIT).join('\n');
   const agentControlModule = await import('./agent-control').catch(()=>null);
   const agentGuidance = await agentControlModule?.activeAgentGuidance('sales',{conversationId}).catch(()=>[]) || [];
-  const appliedGuidanceIds = agentGuidance.map((item:any)=>Number(item.id)).filter((id:number)=>Number.isSafeInteger(id)&&id>0);
+
   const workCustomerPlan = conversationId ? await import('./agent-control').then(m=>m.customerWorkGuidance(Number(conversationId))).catch(()=>'') : '';
   const partnerNote = await import('./partners').then(m=>m.shippingPartnerContextForSales(`${text} ${pack.prefsLine} ${transcript.slice(-1200)} ${JSON.stringify((facts as any)?.known_slots||{})} ${String((customer as any)?.country||'')}`)).catch(()=>'');
   const activeAds = await import('./ad-campaigns').then(m=>m.recentActiveAdContext(8)).catch(()=>[]);
@@ -622,14 +630,10 @@ export async function salesReply(text: string, conversationId?: number, photoPla
       { model: MODEL, thinking: { type: 'disabled' }, temperature: 0.2, max_tokens: 650, messages },
       { headers: { Authorization: `Bearer ${process.env.DEEPSEEK_API_KEY}`, 'Content-Type': 'application/json' }, timeout: 25000 });
     const answer = r.data.choices?.[0]?.message?.content?.trim() || null;
-    if (conversationId && answer && appliedGuidanceIds.length) {
-      await agentControlModule?.markGuidanceApplied(appliedGuidanceIds, conversationId, answer).catch(()=>null);
-    }
-    if (conversationId) { try { await refreshCustomerMemory(conversationId); } catch {} }
-    return answer || deterministicFallback(text,facts,past,photoPlan,opts.staffAnswer);
+    return answer || safeFallback();
   }catch(e){
-    console.error('DEEPSEEK_REPLY_FAILED_USING_FALLBACK',e);
-    return deterministicFallback(text,facts,past,photoPlan,opts.staffAnswer);
+    console.error('DEEPSEEK_REPLY_FAILED_USING_FALLBACK');
+    return safeFallback();
   }
 }
 

@@ -68,6 +68,9 @@ export async function sendPlannedPhotos(to: string, conversationId: number, plan
   // Each photo is tried on its own: one bad image must not stop the others.
   for (let i = 0; i < plan.images.length; i++) {
     try {
+      const active=await one<any>(`SELECT c.mode,s.paused_by,s.ai_paused_until>NOW() paused FROM conversations c
+        JOIN conversation_state s ON s.conversation_id=c.id WHERE c.id=?`,[conversationId]);
+      if(!active || !['ai','both'].includes(active.mode) || active.paused_by==='supervisor_wait'||(active.paused && ['admin','staff'].includes(active.paused_by))) return {sent};
       const caption = sent === 0 ? String(plan.caption || '') : `${plan.title || 'Vehicle'} | photo ${i + 1}`;
       const metaId = await sendWhatsAppImage(to, plan.images[i], caption);
       // Persist what was really sent: one row per image, with our own media URL (never a supplier URL).

@@ -1,3 +1,4 @@
+import {shortPrice} from './ai-rules/turn-review';
 import {isFxQuestion} from './fx-rates';
 import {isNegotiationQuestion} from './negotiation-policy';
 /*
@@ -108,7 +109,7 @@ export function referralNote(i: ComposeIn) {
     const h: any = i.referralHint || {};
     const known = carTitle({ model_year: h.year || null, brand: h.brand || null, model: h.model || null });
     if (h.brand || h.model) {
-      return ` The customer arrived by tapping a Facebook ad/post that identifies ${known}. The exact stock unit is NOT verified, so do NOT guess a stock number, price or availability and do NOT ask "Which vehicle?" Acknowledge ${known} and ask for the advertisement link, screenshot or stock number needed to confirm the exact unit.`;
+      return ` The customer arrived by tapping a Facebook ad/post that identifies ${known}. The exact stock unit is NOT verified, so do NOT guess a stock number, price or availability and do NOT ask "Which vehicle?" Acknowledge ${known} and ask for the advertisement link, screenshot, model or price needed to confirm the exact unit.`;
     }
     return ' The customer arrived by tapping a Facebook ad/post, but the backend did not receive the advertisement title or vehicle name. Do not ask "Which vehicle?" as if the customer omitted it. Say briefly that the ad details did not reach us and ask for the advertisement link or a screenshot so the exact vehicle can be checked. Never invent what the post said.';
   }
@@ -172,9 +173,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
     } catch { /* tasks must never break a reply */ }
   }
   // Customer language: latest message -> explicit admin preference -> recent conversation -> English.
-  const recent = await recentCustomerText(i.conversationId);
-  const awareness = await recentEmotionalContext(i.conversationId, i.words);
-  const preferred = await preferredLanguageOf(i.conversationId);
+  const [recent,awareness,preferred] = await Promise.all([recentCustomerText(i.conversationId),recentEmotionalContext(i.conversationId,i.words),preferredLanguageOf(i.conversationId)]);
   const lang: LangCode = await detectCustomerLanguage({ conversationId: i.conversationId, latest: i.words, recent, preferred });
   // Remember the detected language additively (no schema change) so the inbox can show it.
   if (i.conversationId && !preferred) await saveDetectedLanguage(i.conversationId, lang);
@@ -194,7 +193,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   if(i.words && i.conversationId && !i.referralVehicle && !adVehicle && !Number(stateForContext?.current_vehicle_id||0)){
     try{
       const hist=await history(i.conversationId,30);
-      const pool=await loadAiCars(300);
+      const pool=await loadAiCars();
       for(let hi=hist.length-1;hi>=0;hi--){
         const hm:any=hist[hi]; if(!hm?.body||hm.sender==='system'||String(hm.message_type||'text')!=='text')continue;
         const mm=matchVehicles(String(hm.body||''),pool as any);
@@ -204,7 +203,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
     }catch{}
   }
   // An unverified referral already gives us a known model. Never let the photo planner fall back to
-  // "Which vehicle?" when the honest next step is the ad link or exact stock number.
+  // "Which vehicle?" when the honest next step is the ad link or model name.
   if (referralContext.referral && !i.referralVehicle && photoPlan?.status === 'no_vehicle') photoPlan = null;
   /*
     Nov 6 live failure: "Hello do you have pick up" -> "Let me confirm that for you." and later
@@ -240,14 +239,14 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         */
         const namedVehicle = await publicVehicleByStockOrUrl(i.words).catch(() => null);
         if (namedVehicle && String(namedVehicle.status) === 'sold') {
-          const cats: any[] = await loadAiCars(200).catch(() => []);
+          const cats: any[] = await loadAiCars().catch(() => []);
           const soldAlts = alternatives(cats, { id: namedVehicle.id, category: namedVehicle.category, brand: namedVehicle.brand, price_usd: namedVehicle.price_usd }, { limit: 3, excludeStocks: await rejectedStocksFor(i.conversationId) });
           if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) return { text: soldVehicleReply(namedVehicle as any, soldAlts as any, lang), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: soldAlts.map((c: any) => carTitle(c)), needsStaff: null };
           vehicleFactNote = ` The vehicle the customer referenced (${carTitle(namedVehicle as any)}, stock ${namedVehicle.stock_no}) is SOLD. Say clearly that it is already sold, never quote its old price as a current offer, and offer only these verified available alternatives: ${soldAlts.map((c: any) => carTitle(c)).join('; ') || 'none'}. Answer in ${languageName(lang)} in 1-2 short sentences.`;
         }
         const st: any = stateForContext;
         const currentId = Number(st?.current_vehicle_id || 0);
-        const cats: any[] = await loadAiCars(300).catch(() => []);
+        const cats: any[] = await loadAiCars().catch(() => []);
         const knownBrands = [...new Set(cats.map((c: any) => String(c.brand || '')).filter(Boolean))];
         const named = inventoryIntent(i.words, knownBrands);
         let current: any = i.referralVehicle || adVehicle || historyVehicle || (currentId ? await aiCarById(currentId).catch(() => null) : null);
@@ -255,7 +254,13 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         // Keep its real status instead of forgetting the vehicle and asking "Which vehicle?".
         if (!current && currentId) current = await publicVehicleByStockOrUrl('/vehicles/' + currentId).catch(() => null);
         // A customer message that directly names a stock number / vehicle URL must resolve to that vehicle immediately (not ask which one).
-        if (!current && namedVehicle) current = namedVehicle;
+        const direct=matchVehicles(i.words,cats);
+        if (namedVehicle) current = namedVehicle;
+        else if(direct.kind==='one' && direct.strongName) current=cats.find(v=>v.id===direct.vehicle?.id) || current;
+        if(current && String(current.status||'available').toLowerCase()==='available' && !cats.some(v=>Number(v.id)===Number(current.id))){
+          await flagForStaff(i.conversationId,'Vehicle requires staff confirmation');
+          return {text:'',lang,needsStaff:'This listing is outside the authorized sales catalogue.'};
+        }
         const namesAnother = !!(named?.brand && current && String(current.brand || '').toLowerCase() !== String(named.brand).toLowerCase());
         const exactReferralNotQuotable = !!(i.referral && i.referralAiEnabled === false);
         if (exactReferralNotQuotable && current && String(current.status || 'available').toLowerCase() === 'available') {
@@ -278,9 +283,10 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
             vehicleFactNote = ` ${note} Answer in ${languageName(lang)} in 1-2 short sentences.`;
           } else {
           const alts = alternatives(cats, current, { limit: 3, excludeStocks: await rejectedStocksFor(i.conversationId) });
-          const lines = vIntent === 'alternatives'
+          const brief=vIntent==='price' && current.price_usd && !/mileage|engine|details|specs|year|color|colour|transmission/i.test(i.words) ? shortPrice(current,lang) : '';
+          const lines = brief || (vIntent === 'alternatives'
             ? (alternativeLines(alts, lang) || vehicleDetails(current, lang, { maxLines: 4 }))
-            : vehicleDetails(current, lang, { maxLines: vIntent === 'price' ? 4 : 9 });
+            : vehicleDetails(current, lang, { maxLines: vIntent === 'price' ? 4 : 9 }));
           const allowed = [carTitle(current), ...alts.map((c: any) => carTitle(c))];
           if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) {
             return { text: lines, lang, model: AI_MODEL, vehicleId: Number(current.id) || null, photoPlan, allowedNames: allowed, needsStaff: null };
@@ -304,7 +310,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   // from the catalog rows, so nothing can be invented.
   if (i.words && !photoPlan && !isFxQuestion(i.words) && !isNegotiationQuestion(i.words)) {
     try {
-      const cars: any[] = await loadAiCars(300);
+      const cars: any[] = await loadAiCars();
       const knownBrands = [...new Set(cars.map((c: any) => String(c.brand || '')).filter(Boolean))];
       let inv = inventoryIntent(i.words, knownBrands);
       if (inv && inv.kind === 'brand' && inv.maxPrice == null) { const priorBudget = budgetRange(i.words) || budgetRange(recent); if (priorBudget) inv = { ...inv, ...priorBudget }; }
@@ -340,7 +346,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
                 const altFacts = modelUnits.slice(0, 3).map((v: any) => `${carTitle(v)}${v.price_usd ? ` - $${Number(v.price_usd).toLocaleString('en-US')}` : ''}${v.stock_no ? ` (stock ${v.stock_no})` : ''}`).join('; ');
                 const note = ` IMPORTANT: the customer asked for a ${wanted} ${title}. There is NO ${wanted} ${title} in the available AI catalog. Do NOT say that exact year/model is available and do NOT present a different model year as if it matches. Acknowledge the exact ${wanted} request, say honestly that this exact year is not currently listed, then offer ONLY these real verified alternatives (different years): ${altFacts}. Ask if they would consider one of these. Reply in ${languageName(lang)}.`;
                 const phrased = await salesReply(text, i.conversationId, photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + note + playbook.note + awareness + String(i.testNote || '') + ` ${policyText}`, staffAnswer: playbook.refs[0]?.a });
-                return { text: String(phrased || ''), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: modelUnits.slice(0, 3).map((v: any) => carTitle(v)), needsStaff: null };
+                return { usedSalesModel:true, text: String(phrased || ''), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: modelUnits.slice(0, 3).map((v: any) => carTitle(v)), needsStaff: null };
               }
               matched = exactYear;
             } else {
@@ -407,7 +413,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         const show = (matched.length ? matched : cars).slice(0, 3).map((v: any) => `${carTitle(v)}${v.price_usd ? ` - $${Number(v.price_usd).toLocaleString()}` : ''}${v.stock_no ? ` (${v.stock_no})` : ''}`);
         const factNote = ` The customer asked about our inventory. Use ONLY these facts: ${matched.length || cars.length} vehicles match, ${cars.length} vehicles are enabled in total. Options: ${show.join('; ') || 'none'}.${modelPhotos ? ' The exact photos of these units are being sent right after your text - say so briefly.' : ''}${!matched.length && inv.bodyType ? ` We have NO ${inv.bodyType} listed: say so honestly and offer to source one.` : ''} Answer in ${languageName(lang)} in 1-2 short sentences and do not invent vehicles, prices or counts.${matched.length ? '' : ' If nothing matches, say so honestly and offer another brand.'}${signalNote ? ` ${signalNote}` : ''} ${policyText}`;
         const phrased = await salesReply(text, i.conversationId, modelPhotos || photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + factNote + playbook.note + awareness + String(i.testNote || '') + ` Reply in ${languageName(lang)}.`, staffAnswer: playbook.refs[0]?.a });
-        return { text: String(phrased || ''), lang, model: AI_MODEL, vehicleId: modelPhotos?.vehicleId || null, photoPlan: modelPhotos || photoPlan, allowedNames: names, needsStaff: (!cars.length) ? 'No AI inventory enabled' : null };
+        return { usedSalesModel:true, text: String(phrased || ''), lang, model: AI_MODEL, vehicleId: modelPhotos?.vehicleId || null, photoPlan: modelPhotos || photoPlan, allowedNames: names, needsStaff: (!cars.length) ? 'No AI inventory enabled' : null };
       } else if (!inv && i.conversationId != null && !vehicleIntent(i.words)) {
         /*
           Dec 22 live failure: "I want the 2018 MT_09" hit the LLM, which produced the right price
@@ -426,7 +432,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           }
           const oneFacts = ` The customer named this exact vehicle: ${carTitle(v)}${money(v.price_usd) ? ` - ${money(v.price_usd)}` : ''} (stock ${v.stock_no || ''}). Use ONLY these verified fields: ${vehicleDetails(v, 'en', { maxLines: 9 }).split('\n').slice(1).join(' | ')}. Answer in ${languageName(lang)} in 1-2 short sentences and offer the next step (photos, details or a shipping quote).`;
           const phrasedOne = await salesReply(text, i.conversationId, photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + oneFacts + playbook.note + awareness + ` ${policyText}`, staffAnswer: playbook.refs[0]?.a });
-          return { text: String(phrasedOne || ''), lang, model: AI_MODEL, vehicleId: Number(v.id) || null, photoPlan, allowedNames: [carTitle(v)], needsStaff: null };
+          return { usedSalesModel:true, text: String(phrasedOne || ''), lang, model: AI_MODEL, vehicleId: Number(v.id) || null, photoPlan, allowedNames: [carTitle(v)], needsStaff: null };
         }
       }
     } catch { /* any lookup problem falls through to the normal (or hold) path */ }
@@ -450,22 +456,15 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   const facts = await import('./ai').then(a => a.buildFacts(text, '', i.conversationId)).catch(() => ({}));
   const activeAdText = await import('./ad-campaigns').then(m => m.recentActiveAdContext(8)).then((xs: any[]) => JSON.stringify(xs)).catch(() => '');
   const fxVerifiedText = await import('./fx-rates').then(m => m.fxContextForSales()).catch(() => '');
-  /*
-    Dec 22 live failures: the amount guard only accepted numbers that happened to be in the prompt
-    facts, so real catalogue prices the model quoted were treated as "unverified" and the customer
-    got the bare "Let me confirm that for you." line (15 times in 24h). Every price of an Available,
-    AI-enabled vehicle is a verified price; recent customer text is valid context too.
-  */
-  const catalogAmountText = (await loadAiCars(400).catch(() => [] as any[]))
-    .map((c: any) => String(Math.round(Number(c.price_usd) || 0))).filter((x: string) => x !== '0').join(' ');
+  // Vehicle amounts are checked against specific units by the common review gate.
   const hold = decideHold({
     reply: String(reply || ''), wantsAnswer, grounded,
-    verified: [policyText, knowledgeText, vehicleFactNote, JSON.stringify(facts || {}), activeAdText, fxVerifiedText, i.words, recent, catalogAmountText],
+    verified: [policyText, knowledgeText, vehicleFactNote, JSON.stringify(facts || {}), activeAdText, fxVerifiedText],
   });
   let needsStaff: string | null = null;
   if (hold.hold) needsStaff = hold.flag;
   else if (hold.flag && i.conversationId && !i.dryRun) await flagForStaff(Number(i.conversationId), hold.flag).catch(() => {});
-  return { text: String(reply || ''), lang, model: AI_MODEL, vehicleId: photoPlan?.vehicleId || null, photoPlan, allowedNames, needsStaff };
+  return { usedSalesModel:true, text: String(reply || ''), lang, model: AI_MODEL, vehicleId: photoPlan?.vehicleId || null, photoPlan, allowedNames, needsStaff };
 }
 
 /** Part 4: the customer sent a photo/voice note/document we cannot see or hear ourselves. */

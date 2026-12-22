@@ -1,0 +1,91 @@
+.suite {
+  max-width: 1180px;
+  margin: auto;
+  color: #163249;
+  overflow-wrap: anywhere;
+}
+.suite header {
+  background: #102c41;
+  color: white;
+  padding: 24px;
+  border-radius: 16px;
+  border-left: 5px solid #efb940;
+}
+.suite header h1,
+.suite header p,
+.suite header a {
+  color: white;
+  margin: 6px 0;
+}
+.suite nav,
+.suite form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+  margin: 16px 0;
+}
+.suite nav a,
+.suite button {
+  border: 1px solid #d5dfe7;
+  border-radius: 9px;
+  padding: 10px 14px;
+  background: white;
+  cursor: pointer;
+  text-decoration: none;
+  font-weight: 600;
+}
+.suite nav a[aria-current],
+.suite button {
+  background: #095c60;
+  color: white;
+}
+.suite article {
+  padding: 19px;
+  background: white;
+  border: 1px solid #dce5eb;
+  border-radius: 14px;
+  margin: 12px 0;
+  min-width: 0;
+}
+.suite .tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+}
+.suite article h2 {
+  font-size: 30px;
+  color: #095c60;
+  margin: 5px 0;
+}
+.suite article h3,
+.suite article p {
+  margin: 9px 0;
+  line-height: 1.5;
+}
+.suite article a,
+.suite form a {
+  color: #07676d;
+  text-decoration: underline;
+}
+.suite summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.suite input,
+.suite select,
+.suite textarea {
+  max-width: 100%;
+  min-width: 0;
+  width: auto;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #bbcbd5;
+  background: white;
+  color: #183043;
+}
+.suite small {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+}

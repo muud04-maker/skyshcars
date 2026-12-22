@@ -69,7 +69,7 @@ test('Dec22: a shown shortlist ends with a real next step, not the budget questi
 });
 test('Dec22: live guard fixes are wired into the composer',()=>{
   const src=fs.readFileSync(path.join(__dirname,'..','..','src/lib/sales-compose.ts'),'utf8');
-  assert.ok(src.includes('catalogAmountText'),'all live AI-catalog prices count as verified amounts');
+  assert.ok(!src.includes('catalogAmountText') && !src.includes('fxVerifiedText, i.words'),'no unrelated catalogue prices or customer text in the amount allowlist');
   assert.ok(src.includes('isListingPaste(invText)') && src.includes('proseLike'),'pasted listings/prose never become missing-model labels');
   assert.ok(src.includes("dm.kind === 'one'"),'model-only queries resolve from the live catalog');
   assert.ok(src.includes('i.conversationId') && src.includes("setCurrentCar(Number(i.conversationId), Number(v.id), 'match')"),'model-only match remembers the selected unit');

@@ -1,0 +1,78 @@
+import { carTitle } from './vehicle-answer';
+import { amountsIn } from './answer-guard';
+import { isNegotiationQuestion } from '../negotiation-policy';
+import type { AiCar } from '../ai-catalog';
+import type { BusinessPolicy } from '../business-policy';
+import type { ComposeOut } from './engine-core';
+
+const freight=/shipping|freight|livraison|transport|expédition|الشحن|运费|rarista|usafirishaji/i;
+const stockRequest=/(?:send|provide|share|tell|give|what is|which|envoyez|donnez|indiquez|أرسل|اذكر|提供|发送|soo dir)[^.!?\n]{0,48}(?:stock\s*(?:number|no\b|#|code)|numéro de stock|رقم المخزون|车源编号)/i;
+const paymentRisk=/\b(?:payment (?:received|confirmed)|we received (?:your )?payment|send (?:the )?(?:deposit|payment) to|pay (?:us )?directly|reserved for you|paiement reçu|versez un acompte)\b|تم استلام الدفع|已收到付款/i;
+const norm=(s:unknown)=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:number, policy:BusinessPolicy, priorFinal?:number) {
+  const issues=new Set<string>();
+  const byStock=new Map(cars.map(v=>[String(v.stock_no).toUpperCase(),v]));
+  const focused=cars.find(v=>v.id===focus);
+  const ids=new Set<number>();
+  if(stockRequest.test(d.text)) issues.add('stock_request');
+  if(paymentRisk.test(d.text)) issues.add('payment_or_reservation');
+  if(d.vehicleId && !cars.some(v=>v.id===Number(d.vehicleId))) issues.add('unit_unavailable');
+  if(d.photoPlan?.status==='sending'){
+    for(const plan of [d.photoPlan,...(d.photoPlan.more||[])]){
+      const unit=cars.find(v=>v.id===Number(plan.vehicleId));
+      if(!unit || !unit.exact_photo_count || (plan.stockNo && plan.stockNo!==unit.stock_no)) issues.add('photo_mismatch');
+      if(unit) ids.add(unit.id);
+    }
+    if(/\b(motorcycle|motorbike|moto)\b/i.test(words) && !/\bcar\b/i.test(words) &&
+      [...ids].some(id=>cars.find(v=>v.id===id)?.category==='car')) issues.add('photo_mismatch');
+  }
+  let previous:AiCar|undefined;
+  let finalOffer=0;
+  for(const line of d.text.split(/\n|(?<=[.!?])\s+|\s+(?:and|et)\s+(?=(?:the |la |le )?20\d\d\s)/i)){
+    const prices=amountsIn(line.replace(/(\$[\d,]+)\s*[-–—]\s*(?=\d)/g,'$1 to $$')).map(Number);
+    const codes=[...new Set(line.toUpperCase().match(/\bA\d{3,}\b/g)||[])];
+    const codeUnit=codes.length===1 ? byStock.get(codes[0]) : undefined;
+    const label=' '+norm(line)+' ';
+    const named=cars.filter(v=>v.model && label.includes(' '+norm(carTitle(v))+' '));
+    const models=named.length?named:cars.filter(v=>v.model && norm(v.model).length>=2 && label.includes(' '+norm(v.model)+' '));
+    const explicit=codeUnit || (models.length===1 ? models[0] : undefined);
+    if(prices.length && !codeUnit && models.length>1 && !models.some(v=>v.id===focus)) issues.add('ambiguous_vehicle');
+    if(prices.length && codeUnit && models.length && !models.includes(codeUnit)) issues.add('identity_conflict');
+    if(explicit){ previous=explicit; ids.add(explicit.id); }
+    if(!prices.length) continue;
+    if(focused && explicit && explicit.id!==focus && /^(?:how much|price|what(?:'s| is) the price)\??$/i.test(words.trim()) && !d.text.includes('\n') && !/alternativ|other option/i.test(line)) issues.add('unexpected_vehicle');
+    if(codes.length && !codeUnit) issues.add('unknown_stock');
+    if(codeUnit && named.length && !named.includes(codeUnit)) issues.add('identity_conflict');
+    const unit=explicit || previous || focused;
+    if(unit) ids.add(unit.id);
+    const s=policy.shipping;
+    const ranges=unit?.category==='motorcycle'?[s.motorcycle_min,s.motorcycle_max]:
+      unit?.category==='car'?[s.car_min,s.car_max]:[s.motorcycle_min,s.motorcycle_max,s.car_min,s.car_max];
+    for(const price of prices){
+      if(/\b(deposit|down payment|acompte|refund)\b|定金|عربون/i.test(line)){issues.add('payment_or_reservation');continue;}
+      if(freight.test(line) && ranges.includes(price) && !/\b(vehicle price|bike price|car price)\b/i.test(line)) continue;
+      if(/\b(budget|your offer)\b/i.test(line) && amountsIn(words).includes(String(price)) && !explicit && !/\b(price|sell|costs?)\b/i.test(line)) continue;
+      if(!unit || !unit.price_usd){issues.add('unbound_price');continue;}
+      if(price===unit.price_usd) continue;
+      if(price===100 && /discount|remise|reduction/i.test(line) && isNegotiationQuestion(words) && !priorFinal && prices.includes(unit.price_usd-100)) continue;
+      if((isNegotiationQuestion(words)||priorFinal===price) && unit.id===focus && price>=unit.price_usd-100 && price<unit.price_usd &&
+        (!priorFinal || price===priorFinal) && (!finalOffer || price===finalOffer) && !freight.test(line)){
+        finalOffer=price; continue;
+      }
+      issues.add('price_mismatch');
+    }
+  }
+  return {issues:[...issues],ids:[...ids],finalOffer};
+}
+export function shortPrice(car:AiCar, lang:string) {
+  const unit=carTitle(car), price='$'+Number(car.price_usd).toLocaleString('en-US');
+  const next=Number(car.exact_photo_count)>0;
+  const messages:Record<string,string>={
+    en:`The ${unit} is ${price}. ${next?'Would you like to see the photos?':'Would you like the specifications?'}`,
+    fr:`Le prix du modèle ${unit} est de ${price}. ${next?'Souhaitez-vous voir les photos ?':'Souhaitez-vous les caractéristiques ?'}`,
+    so:`${unit} qiimihiisu waa ${price}. ${next?'Sawirrada ma kuu soo diraa?':'Faahfaahinta ma kuu soo diraa?'}`,
+    ar:`سعر ${unit} هو ${price}. ${next?'هل تريد رؤية الصور؟':'هل تريد المواصفات؟'}`,
+    zh:`${unit} 的价格是 ${price}。${next?'需要我发实拍照片吗？':'需要详细配置吗？'}`
+  };
+  return messages[lang] || '';
+}

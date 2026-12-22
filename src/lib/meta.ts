@@ -80,12 +80,15 @@ async function withMetaCredentials<T>(fn: (token: string, phoneId: string) => Pr
   if (!tokens.length) throw new Error('WhatsApp sending needs setup (see Readiness)');
   if (!ids.length) throw new Error('WhatsApp sending needs setup (see Readiness)');
   const errors: string[] = [];
+  let lastStatus=0;
   for (const phoneId of ids) {
     for (const token of tokens) {
       for (let attempt = 1; attempt <= 2; attempt++) {
         try { return await fn(token, phoneId); }
         catch (e: any) {
           const status = Number(e?.response?.status || 0);
+          if(!status || status===408 || status>=500) throw new Error('Uncertain Meta response. Reconcile before another attempt.');
+          lastStatus=status;
           const msg = e?.response?.data ? JSON.stringify(e.response.data) : (e?.message || String(e));
           errors.push(`phone=${phoneId.slice(-6)} attempt=${attempt} status=${status || 'network'} ${msg}`);
           // 401/403 means this token/ID combination is invalid; try another configured alias immediately.
@@ -100,7 +103,7 @@ async function withMetaCredentials<T>(fn: (token: string, phoneId: string) => Pr
   const safeErrors = errors.slice(-6).join(' | ')
     .replace(/\bEAA[A-Za-z0-9_-]{20,}\b/g, '[meta-token removed]')
     .replace(/([?&](?:access_token|token)=)[^&\s"']+/gi, '$1[removed]');
-  throw new Error('WhatsApp send failed with all configured credentials: ' + safeErrors);
+  throw Object.assign(new Error('WhatsApp send failed with all configured credentials: ' + safeErrors),{response:{status:lastStatus}});
 }
 
 export async function downloadWhatsAppMedia(mediaId: string) {
@@ -136,7 +139,8 @@ export async function sendWhatsApp(to: string, body: string) {
     const r = await axios.post(`${GRAPH}/${phoneId}/messages`,
       { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'text', text: { preview_url: false, body: body.slice(0, 4000) } },
       { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, timeout: 20000 });
-    return r.data?.messages?.[0]?.id || null;
+    if(!r.data?.messages?.[0]?.id) throw new Error('Missing WhatsApp acknowledgement');
+    return r.data.messages[0].id;
   });
 }
 
@@ -146,7 +150,8 @@ export async function sendWhatsAppImage(to: string, imageUrl: string, caption?: 
     const r = await axios.post(`${GRAPH}/${phoneId}/messages`,
       { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'image', image: { link: imageUrl, ...(caption ? { caption: caption.slice(0, 1000) } : {}) } },
       { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, timeout: 20000 });
-    return r.data?.messages?.[0]?.id || null;
+    if(!r.data?.messages?.[0]?.id) throw new Error('Missing WhatsApp acknowledgement');
+    return r.data.messages[0].id;
   });
 }
 
@@ -162,4 +167,15 @@ export async function checkWhatsAppNumber() {
   } catch (e: any) {
     return { ok: false, error: String(e?.message || e).slice(0, 300) };
   }
+}
+
+export async function ownerTemplate(to:string,name:string,language:string,summary:string){
+ assertIndividual(to);
+ return withMetaCredentials(async(token,phoneId)=>{
+ const r=await axios.post(GRAPH+'/'+phoneId+'/messages',{messaging_product:'whatsapp',recipient_type:'individual',to,type:'template',
+ template:{name,language:{code:language},components:[{type:'body',parameters:[{type:'text',text:summary}]}]}},
+ {headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},timeout:15000});
+ if(!r.data?.messages?.[0]?.id)throw Error('Missing acknowledgement');
+ return r.data.messages[0].id;
+ });
 }

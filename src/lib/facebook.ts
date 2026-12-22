@@ -151,3 +151,13 @@ export async function facebookPublishPreflight() {
     publicationReadiness: managePostsVerified ? 'verified' : 'permission_not_debuggable',
   };
 }
+
+export async function sendMessengerPhoto(to:string,url:string):Promise<string>{
+  if(!to || !facebookConfigured() || !/^https:\/\//i.test(url)) throw new Error('Invalid Messenger media request');
+  const token=await resolvePageToken();
+  const response=await axios.post(`${GRAPH}/me/messages`,
+    {recipient:{id:to},messaging_type:'RESPONSE',message:{attachment:{type:'image',payload:{url}}}},
+    {params:{access_token:token},timeout:20000});
+  if(!response.data?.message_id) throw new Error('Check Messenger media delivery');
+  return response.data.message_id;
+}

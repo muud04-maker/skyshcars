@@ -129,39 +129,23 @@ function dailyCap(name: string, fallback: number) {
   return Number.isFinite(value) && value >= 0 ? Math.min(100, value) : fallback;
 }
 
-async function workAiBudget(state: any, cooldownMinutes: number, capOverride?: number) {
-  const cap = capOverride == null ? dailyCap('AGENT_AUTO_WORK_DAILY_CAP', 12) : Math.max(0, Math.min(500, Math.floor(capOverride)));
-  const last = state?.last_work_ai_at ? new Date(state.last_work_ai_at).getTime() : 0;
-  const day = new Date().toISOString().slice(0, 10);
-  const used = String(state?.work_ai_day || '').slice(0, 10) === day ? Number(state?.work_ai_count || 0) : 0;
-  return used < cap && (!last || Date.now() - last >= cooldownMinutes * 60_000);
+// A single conditional update shares the configured allowance across cron and in-window review.
+export async function reserveReview(role:'work'|'supervisor',minutes:number,cap:number){
+  await ensureAutomaticSupervisionSchema();
+  const [r]:any=await db().execute(`UPDATE agent_supervision_state SET
+    ${role}_ai_count=IF(${role}_ai_day=CURDATE(),${role}_ai_count+1,1),
+    ${role}_ai_day=CURDATE(),last_${role}_ai_at=NOW()
+    WHERE id=1 AND IF(${role}_ai_day=CURDATE(),${role}_ai_count,0)<?
+    AND (last_${role}_ai_at IS NULL OR TIMESTAMPDIFF(SECOND,last_${role}_ai_at,NOW())>=?)`,[cap,minutes*60]);
+  return r.affectedRows===1;
 }
 
-async function supervisorAiBudget(state: any, cooldownMinutes: number, capOverride?: number) {
-  const cap = capOverride == null ? dailyCap('AGENT_AUTO_SUPERVISOR_DAILY_CAP', 6) : Math.max(0, Math.min(300, Math.floor(capOverride)));
-  const last = state?.last_supervisor_ai_at ? new Date(state.last_supervisor_ai_at).getTime() : 0;
-  const day = new Date().toISOString().slice(0, 10);
-  const used = String(state?.supervisor_ai_day || '').slice(0, 10) === day ? Number(state?.supervisor_ai_count || 0) : 0;
-  return used < cap && (!last || Date.now() - last >= cooldownMinutes * 60_000);
-}
-
-async function markWorkAiUsed() {
-  await db().execute(`UPDATE agent_supervision_state SET last_work_ai_at=NOW(),
-    work_ai_count=IF(work_ai_day=CURDATE(),work_ai_count+1,1),work_ai_day=CURDATE() WHERE id=1`);
-}
-async function markSupervisorAiUsed() {
-  await db().execute(`UPDATE agent_supervision_state SET last_supervisor_ai_at=NOW(),
-    supervisor_ai_count=IF(supervisor_ai_day=CURDATE(),supervisor_ai_count+1,1),supervisor_ai_day=CURDATE() WHERE id=1`);
-}
-
-/** Execute Supervisor/Human commands addressed to Work as real tasks, not passive text. */
 export async function executePendingWorkCommands(actor = 'automatic-work-executor') {
   await ensureAutomaticSupervisionSchema();
   if (!await enabled('work')) return { skipped: 'Work Agent disabled' };
   await db().execute(`UPDATE agent_control_guidance SET status='active',execution_result='Previous Work execution was interrupted; safely retried.'
     WHERE target='work' AND status='applied' AND execution_mode='task' AND applied_at<NOW()-INTERVAL 10 MINUTE`).catch(()=>null);
-  const budgetState = await one<any>('SELECT * FROM agent_supervision_state WHERE id=1');
-  if (!await workAiBudget(budgetState, 0)) return { skipped: 'Work AI daily budget reached' };
+  const limits=await import('./agent-control').then(m=>m.workPolicy());
   const commands = await rows<any>(`SELECT * FROM agent_control_guidance
     WHERE target='work' AND status='active' AND execution_mode='task' AND source IN ('supervisor','owner')
       AND (expires_at IS NULL OR expires_at>NOW())
@@ -171,7 +155,10 @@ export async function executePendingWorkCommands(actor = 'automatic-work-executo
     const [claim]: any = await db().execute(`UPDATE agent_control_guidance SET status='applied',applied_at=NOW(),applied_count=applied_count+1,
       execution_result='Work Agent execution started.' WHERE id=? AND status='active'`, [Number(command.id)]);
     if (!claim.affectedRows) continue;
-    await markWorkAiUsed();
+    if(!await reserveReview('work',0,limits.work_daily_cap)){
+      await db().execute("UPDATE agent_control_guidance SET status='active' WHERE id=? AND status='applied'",[command.id]);
+      break;
+    }
     await commandRecord(Number(command.id), 'applied', 'applied', 'Work Agent claimed the task for execution.', actor);
     try {
       let resultText = '';
@@ -216,7 +203,7 @@ async function processQueuedWorkSignals(state: any, limit: number, cooldownMinut
       AND attempts<3 ORDER BY priority DESC,id ASC LIMIT ${Math.max(1, Math.min(5, limit))}`);
   const results: any[] = [];
   for (const event of events) {
-    if (!await workAiBudget(state, cooldownMinutes, capOverride)) break;
+    if (!await reserveReview('work',cooldownMinutes,capOverride??0)) break;
     await db().execute('UPDATE agent_supervision_queue SET status=?,attempts=attempts+1 WHERE id=?', ['processing', Number(event.id)]);
     try {
       const jobId = await createWorkflowJob({
@@ -227,7 +214,7 @@ async function processQueuedWorkSignals(state: any, limit: number, cooldownMinut
         source_agent: 'work', status: 'work_review', priority: Number(event.priority || 70), created_by: 'automatic-supervisor',
       });
       const work = await runWorkAgent({ jobId, actor: 'automatic-supervisor' });
-      await markWorkAiUsed();
+
       state.last_work_ai_at = new Date();
       await db().execute(`UPDATE agent_supervision_queue SET status='processed',workflow_job_id=?,result=?,processed_at=NOW() WHERE id=?`,
         [jobId, JSON.stringify(work).slice(0, 3000), Number(event.id)]);
@@ -247,10 +234,10 @@ async function processSupervisorEscalations(state: any, limit: number, cooldownM
     ORDER BY priority DESC,id ASC LIMIT ${Math.max(1, Math.min(4, limit))}`);
   const results: any[] = [];
   for (const job of jobs) {
-    if (!await supervisorAiBudget(state, cooldownMinutes, capOverride)) break;
+    if (!await reserveReview('supervisor',cooldownMinutes,capOverride??0)) break;
     try {
       const result = await runSupervisorAgent({ jobId: Number(job.id), actor: 'automatic-supervisor' });
-      await markSupervisorAiUsed();
+
       state.last_supervisor_ai_at = new Date();
       results.push({ job: Number(job.id), result });
     } catch (e: any) {

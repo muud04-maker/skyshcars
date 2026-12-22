@@ -1,0 +1,2 @@
+# Reviewing a turn
+Read the latest customer messages together. Work checks the proposed answer and can suggest a customer-specific correction. Supervisor independently checks the proposal, can stop the conversation for human review, and cannot overrule the administrator. Keep corrections scoped to this customer. Discard drafts after a new message or changed facts. Never imply delivery on a draft or retry an uncertain send without reconciliation. Repeated faults require test cases and administrator review before a global change.

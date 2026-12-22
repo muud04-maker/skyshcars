@@ -64,7 +64,7 @@ test('TEST 5: Supervisor command to Sales is consumed with authority priority an
   assert.match(control,/scope_type='global' OR \(scope_type='customer' AND customer_id=\?\) OR \(scope_type='conversation' AND conversation_id=\?\)/);
   assert.match(control,/CASE authority_level WHEN 'human_administrator' THEN 0 WHEN 'supervisor' THEN 1 WHEN 'work' THEN 2 ELSE 3 END/);
   assert.match(read('src/lib/ai.ts'),/activeAgentGuidance\('sales',\{conversationId\}\)/);
-  assert.match(read('src/lib/ai.ts'),/markGuidanceApplied\(appliedGuidanceIds/);
+  assert.match(read('src/lib/turn-oversight.ts'),/markGuidanceApplied\(d.guidanceIds/);
 });
 
 test('TEST 6: sensitive or uncertain Supervisor cases are referred to Human instead of executed',()=>{

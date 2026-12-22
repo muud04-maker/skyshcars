@@ -4,7 +4,7 @@
     "esModuleInterop": true, "skipLibCheck": true, "strict": false, "resolveJsonModule": true, "noEmit": false, "incremental": false
   },
   "include": [
-    "src/lib/ai-rules/**/*.ts",
+    "src/lib/ai-rules/**/*.ts", "src/lib/ai-queue-worker.ts",
     "src/lib/intent.ts",
     "src/lib/ai-catalog.ts",
     "src/lib/site.ts",
