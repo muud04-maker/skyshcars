@@ -131,7 +131,7 @@ export async function reviewedReply(i:ComposeIn,early:boolean,generation?:string
   const target=Number((direct.kind==='one'&&(direct.strongName||direct.reason==='stock_number')&&direct.vehicle?.id)||i.referralVehicle?.id||d.vehicleId||state.current_vehicle_id||0);
   const unit=cars.find(v=>v.id===target);
   const previous=target?await one<any>("SELECT final_offer FROM sales_dispatch WHERE conversation_id=? AND vehicle_id=? AND status='accepted' AND final_offer>0 ORDER BY inbound_id DESC LIMIT 1",[id,target]):null;
-  const check=(candidate:ComposeOut=d)=>inspectTurn(candidate,i.words,cars,target,policy,Number(previous?.final_offer||0));
+  const check=(candidate:ComposeOut=d)=>inspectTurn(candidate,i.words,cars,target,policy,Number(previous?.final_offer||0),Number((state.slots as any)?.budget_usd||0));
   let audit=check();
   if(d.needsStaff?.includes('unverified amount')&&!audit.issues.length&&audit.ids.length)d.needsStaff=null;
   let workResult='not_required',supervisorResult='not_required';

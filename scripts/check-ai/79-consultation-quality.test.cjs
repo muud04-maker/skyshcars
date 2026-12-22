@@ -122,3 +122,11 @@ test('Spanish two-vehicle ad with stock codes validates without false ambiguous/
  const r=tr.inspectTurn({lang:'es',text},words,cars,0,bp.DEFAULT_POLICY);
  assert.deepEqual(r.issues,[]); assert.deepEqual(r.ids.sort(),[116773,116774]);
 });
+
+test('stored budget amount cited in a reply is not an unbound price',()=>{
+ const tr=load('ai-rules/turn-review.js'),bp=load('business-policy.js');
+ const cars=[{id:114783,stock_no:'A518',model_year:2014,brand:'Toyota',model:'Land Cruiser',trim_name:'VX-R',price_usd:5469,category:'car'},{id:116773,stock_no:'A558',model_year:2018,brand:'BMW',model:'X1',trim_name:'xDrive20Li Zunxiang Edition',price_usd:11606,category:'car'},{id:21743,stock_no:'A478',model_year:2023,brand:'Haval',model:'Raptor Hi4',trim_name:null,price_usd:20000,category:'car'}];
+ const words="I don't know the model you have";
+ const reply="No problem, Prince. We don't have a VW Golf or Tiguan listed right now. Within your $3,594 budget, the closest option we have is the 2014 Toyota Land Cruiser VX-R at $5,469 — slightly above your budget. Would you like details on that one, or should we look at sourcing a right-hand drive Tiguan for you?";
+ const issues=tr.inspectTurn({lang:'en',text:reply},words,cars,0,bp.DEFAULT_POLICY,0,3594).issues; assert.deepEqual(issues,[]);
+});

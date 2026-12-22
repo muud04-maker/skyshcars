@@ -10,7 +10,7 @@ const freight=/shipping|freight|livraison|transport|expédition|الشحن|运�
 const stockRequest=/(?:send|provide|share|tell|give|what is|which|envoyez|donnez|indiquez|أرسل|اذكر|提供|发送|soo dir)[^.!?\n]{0,48}(?:stock\s*(?:number|no\b|#|code)|numéro de stock|رقم المخزون|车源编号)/i;
 const paymentRisk=/\b(?:payment (?:received|confirmed)|we received (?:your )?payment|send (?:the )?(?:deposit|payment) to|pay (?:us )?directly|reserved for you|paiement reçu|versez un acompte)\b|تم استلام الدفع|已收到付款/i;
 const norm=(s:unknown)=>String(s||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
-export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:number, policy:BusinessPolicy, priorFinal?:number) {
+export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:number, policy:BusinessPolicy, priorFinal?:number, budgetUsd?:number) {
   const issues=new Set<string>();
   const byStock=new Map(cars.map(v=>[String(v.stock_no).toUpperCase(),v]));
   const focused=cars.find(v=>v.id===focus);
@@ -28,6 +28,7 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
       [...ids].some(id=>cars.find(v=>v.id===id)?.category==='car')) issues.add('photo_mismatch');
   }
   let previous:AiCar|undefined;
+  const knownBudget=Number(budgetUsd||0);
   let finalOffer=0;
   for(const line of d.text.split(/\n|(?<=[.!?])\s+|\s+(?:and|et)\s+(?=(?:the |la |le )?20\d\d\s)/i)){
     const prices=amountsIn(line.replace(/(\$[\d,]+)\s*[-–—]\s*(?=\d)/g,'$1 to $$')).map(Number);
@@ -78,7 +79,7 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
     for(const price of prices){
       if(/\b(deposit|down payment|acompte|refund)\b|定金|عربون/i.test(line)){issues.add('payment_or_reservation');continue;}
       if(freight.test(line) && ranges.includes(price) && !/\b(vehicle price|bike price|car price)\b/i.test(line)) continue;
-      if(/\b(budget|your offer)\b/i.test(line) && amountsIn(words).includes(String(price)) && !explicit && !/\b(price|sell|costs?)\b/i.test(line)) continue;
+      if(/\b(budget|your offer)\b/i.test(line) && (amountsIn(words).includes(String(price)) || knownBudget===price) && !/\b(price|sell|costs?)\b/i.test(line)) continue;
       if(!unit || !unit.price_usd){issues.add('unbound_price');continue;}
       if(price===unit.price_usd) continue;
       if(totalCue&&hasFreightEstimate&&totalBase>0&&price>=totalLo&&price<=totalHi) continue;
