@@ -101,3 +101,7 @@ Later 965 follow-up: commit 9e68865 / build 01a29eae fixed a false multiOffer ch
 
 
 Stored-budget 968 follow-up: commit 750652a / build 01a29edf; inspectTurn now receives slots.budget_usd so valid budget references do not false-block. 717 tests pass. Final hold counts after classifying 966/970/972 necessary and clearing 968: 8 current holds, verdicts necessary9/unnecessary9/incorrect4.
+
+## 22 Dec late-evening owner outreach round
+
+See SKYCARS_OUTREACH_2026-12-22.md: fixed 931/888 context, cleared 907/757/979 false holds, sent 12 reviewed admin follow-ups + 979 photos/text + 907 AI reply, added owner guidance 612-614 and instruction 400/training correction 2514, 9 necessary holds remain. Weekly review and 24h-window/consent limits are recorded there.
