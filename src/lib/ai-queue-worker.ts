@@ -91,7 +91,7 @@ export async function preparePendingReply(id:number){
 export async function recoverDrafts(){
   const {ensureTurns}=await import('./turn-oversight');
   await ensureTurns();
-  await db().execute('DELETE FROM sales_turn_reviews WHERE created_at<NOW()-INTERVAL 1 DAY LIMIT 200');
+  await db().execute('DELETE FROM sales_turn_reviews WHERE created_at<NOW()-INTERVAL 30 DAY LIMIT 200');
   const pending=await rows<any>(`SELECT s.conversation_id FROM conversation_state s
     WHERE s.pending_generation IS NOT NULL AND s.pending_ai_reply_at BETWEEN DATE_ADD(NOW(),INTERVAL 35 SECOND) AND DATE_ADD(NOW(),INTERVAL 54 SECOND)
     AND (s.lock_until IS NULL OR s.lock_until<NOW())

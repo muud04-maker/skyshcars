@@ -200,6 +200,7 @@ export default async function Page({
         <header>
           <small>SKY CARS / SALES OPERATIONS</small>
           <h1>{tabs[tab as keyof typeof tabs]}</h1>
+          <p><a href="/admin/conversation-quality">Conversation Quality Control Center</a></p>
           <p>
             Latest {leads.length} unarchived conversations · Up to 1,000 ·{" "}
             <a href="?tab=health">{alerts.length} overdue</a>

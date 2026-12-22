@@ -1,0 +1,89 @@
+const test=require('node:test'),assert=require('node:assert/strict'),load=require('./lib.cjs');
+const db=load('db.js'),control=load('agent-control.js'),catalog=load('ai-catalog.js'),state=load('conversation-state.js');
+const oversight=load('turn-oversight.js'), conf=load('ai-rules/consultation.js');
+process.env.DEEPSEEK_API_KEY=process.env.DEEPSEEK_API_KEY||'offline-test';
+
+test('confidence gate: straightforward verified draft is direct; deterministic issue consults',()=>{
+ assert.equal(conf.assessConsultation({issues:[],hasDraft:true,words:'How much is the Ninja 400?'}).consult,false);
+ assert.ok(conf.assessConsultation({issues:[],hasDraft:true,words:'How much is the Ninja 400?'}).confidence>=70);
+ assert.equal(conf.assessConsultation({issues:['vehicle_year_mismatch'],hasDraft:true,words:'2013 Ninja 400?'}).consult,true);
+ assert.equal(conf.assessConsultation({issues:[],needsStaff:'unverified amount',hasDraft:true}).consult,true);
+ assert.equal(conf.assessConsultation({issues:[],hasDraft:false}).consult,true);
+ assert.equal(conf.usableConsultantReply('x'.repeat(2000)),'');
+});
+
+function wire(t,{compose,reply,reserve=true}={}){
+ let saved=null,due=0,latest=9; const seq=[];let corrections=0,consultlogs=0;const contexts=[];
+ t.mock.method(db,'db',()=>({execute:async(sql,args)=>{
+   if(sql.includes('REPLACE INTO sales_turn_reviews'))saved={fingerprint:args[2],draft:args[3],work_result:args[4],supervisor_result:args[5]};
+   if(sql.includes('INSERT INTO sales_corrections'))corrections++;
+   if(sql.includes('INSERT INTO sales_consultations'))consultlogs++;
+   return [{affectedRows:1}];
+ }}));
+ t.mock.method(db,'one',async(sql,args)=>{
+   if(sql.includes('s.pending_generation'))return {pending_generation:'g',due,latest,replied:0,lock_token:'L'};
+   if(sql.includes('sales_turn_reviews'))return saved;
+   if(sql.includes('cu.country'))return {customer_id:1,country:'Kenya',preferred_language:'en'};
+   if(sql.includes('SELECT COUNT(*) n FROM sales_corrections'))return {n:0};
+   return null;
+ });
+ t.mock.method(catalog,'loadAiCars',async()=>[{id:5,stock_no:'A559',model_year:2021,brand:'Kawasaki',model:'Ninja 400',price_usd:3594,category:'motorcycle',exact_photo_count:3}]);
+ t.mock.method(catalog,'aiCarById',async()=>null);
+ t.mock.method(state,'getState',async()=>({slots:{destination:'Kenya',budget_usd:4000},current_vehicle_id:5}));
+ t.mock.method(state,'markSupervisorWaitingForStaff',async()=>{});
+ t.mock.method(load('conversations.js'),'history',async()=>[]);
+ t.mock.method(load('ad-campaigns.js'),'recentActiveAdContext',async()=>[]);
+ t.mock.method(load('agent-events.js'),'agentEvent',async()=>1);
+ t.mock.method(control,'activeAgentGuidance',async()=>[]);t.mock.method(control,'customerWorkGuidance',async()=>'');
+ t.mock.method(control,'workPolicy',async()=>({work_daily_cap:2,supervisor_daily_cap:2}));
+ t.mock.method(control,'enabled',async()=>true);
+ t.mock.method(load('automatic-supervision.js'),'reserveReview',async(role)=>{seq.push(role);return reserve;});
+ t.mock.method(load('automation-pause.js'),'isAutomationPaused',async()=>false);
+ t.mock.method(load('business-policy.js'),'getBusinessPolicy',async()=>load('business-policy.js').DEFAULT_POLICY);
+ t.mock.method(load('sales-compose.js'),'composeReply',compose||(async()=>({lang:'en',vehicleId:5,text:'The 2021 Kawasaki Ninja 400 is $3,594.'})));
+ t.mock.method(load('agents/model.js'),'callAgentJson',async({context})=>{contexts.push(context);return reply?await reply(context,contexts.length):{decision:'pass',reason:'ok'};});
+ return {seq,contexts,get corrections(){return corrections},get consultlogs(){return consultlogs},get saved(){return saved}};
+}
+
+test('clean verified Sales answer needs no Work or Supervisor model call',async t=>{
+ const w=wire(t,{compose:async()=>({lang:'en',vehicleId:5,text:'The 2021 Kawasaki Ninja 400 is $3,594. Would you like the photos?'})});
+ const input={conversationId:1,burst:[{id:9,body:'How much?',message_type:'text'}],words:'How much?'};
+ const d=await oversight.reviewedReply(input,true,'g');
+ assert.match(d.text,/3,594/); assert.deepEqual(w.seq,[]); assert.equal(w.contexts.length,0); assert.equal(w.corrections,0);
+});
+
+test('low-confidence turn consults Work with structured context; Work resolves without Supervisor loop',async t=>{
+ const w=wire(t,{compose:async()=>({lang:'en',vehicleId:5,text:'The 2021 Kawasaki Ninja 400 is $3,594.'}),
+  reply:async(context)=>context.work?{decision:'pass',reason:'no change'}:{decision:'revise',reason:'wrong requested year',reply:'That exact 2013 unit is not listed. Would you like other Kawasaki Ninja 400 options?',facts:['only 2021 Ninja 400 is listed'],evidence:['A559'],needs_supervisor:false}});
+ const input={conversationId:1,burst:[{id:9,body:'Do you have a 2013 Kawasaki Ninja 400?',message_type:'text'}],words:'Do you have a 2013 Kawasaki Ninja 400?'};
+ const d=await oversight.reviewedReply(input,true,'g');
+ assert.deepEqual(w.seq,['work'],'routine correction stays with Work; does not auto-call Supervisor');
+ assert.match(d.text,/not listed/i); assert.equal(w.contexts.length,1); assert.equal(w.contexts[0].work,undefined);
+ for(const k of ['conversation_id','customer_id','latest_inbound_id','generation','customer_question','previous_messages','language','country','destination','budget','current_vehicle','relevant_inventory','advertisement_context','sales_draft','uncertainty','business_policy','information_already_checked','required_decision']) assert.ok(k in w.contexts[0],k);
+ assert.equal(w.contexts[0].latest_inbound_id,9); assert.equal(w.contexts[0].generation,'g'); assert.ok(w.contexts[0].uncertainty.reasons.length);
+ assert.ok(w.corrections>=1);
+});
+
+test('Work escalates to Supervisor; Supervisor revision is revalidated before acceptance',async t=>{
+ const w=wire(t,{compose:async()=>({lang:'en',vehicleId:5,text:'The 2021 Kawasaki Ninja 400 is $3,594.'}),
+  reply:async(context)=>context.work?{decision:'revise',reason:'supervisor resolved uncertainty',reply:'That exact 2013 unit is not listed. Would you like other Kawasaki Ninja 400 options?'}:{decision:'hold',reason:'conflicts with year evidence',needs_supervisor:true}});
+ const input={conversationId:1,burst:[{id:9,body:'Do you have a 2013 Kawasaki Ninja 400?',message_type:'text'}],words:'Do you have a 2013 Kawasaki Ninja 400?'};
+ const d=await oversight.reviewedReply(input,true,'g');
+ assert.deepEqual(w.seq,['work','supervisor']); assert.match(d.text,/not listed/i); assert.ok(w.contexts[1].work);
+});
+
+test('unavailable review capacity leaves a clear block instead of crashing or sending unverified',async t=>{
+ const w=wire(t,{reserve:false,compose:async()=>({lang:'en',vehicleId:5,text:'The 2021 Kawasaki Ninja 400 is $3,594.'})});
+ const input={conversationId:1,burst:[{id:9,body:'Do you have a 2013 Kawasaki Ninja 400?',message_type:'text'}],words:'Do you have a 2013 Kawasaki Ninja 400?'};
+ const d=await oversight.reviewedReply(input,true,'g');
+ assert.equal(w.contexts.length,0); assert.ok(d.reviewBlock); assert.deepEqual(w.seq,['work','supervisor']);
+});
+
+test('automatic correction stops after two attempts per customer message generation',async t=>{
+ let calls=0;
+ const w=wire(t,{compose:async()=>({lang:'en',vehicleId:5,text:'The 2021 Kawasaki Ninja 400 is $3,594.'}),
+  reply:async()=>{calls++;return {decision:'revise',reason:'still wrong year',reply:'The 2020 Kawasaki Ninja 400 is $3,594.'};}});
+ const input={conversationId:1,burst:[{id:9,body:'Do you have a 2013 Kawasaki Ninja 400?',message_type:'text'}],words:'Do you have a 2013 Kawasaki Ninja 400?'};
+ const d=await oversight.reviewedReply(input,true,'g');
+ assert.equal(calls,3,'two Work attempts then one Supervisor check'); assert.equal(w.corrections,2); assert.ok(d.reviewBlock);
+});

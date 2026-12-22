@@ -1,0 +1,15 @@
+.qc table { width: 100%; border-collapse: collapse; table-layout: auto; }
+.qc th, .qc td { padding: 7px 8px; border-bottom: 1px solid #e1e8ed; text-align: left; vertical-align: top; font-size: 13px; }
+.qc th { background: #f0f6f8; }
+.qc .muted { opacity: .7; }
+.qc .bad { color: #a51d1d; font-weight: 700; }
+.qc .qcTurn { border-top: 2px solid #d5e1e8; margin-top: 18px; padding-top: 8px; }
+.qc .qcmsg { border-left: 4px solid #b7c8d4; padding: 3px 10px; margin: 7px 0; }
+.qc .qcmsg.customer { border-color: #e2a42f; background: #fff9ea; }
+.qc .qcmsg.ai { border-color: #188779; background: #f0faf7; }
+.qc .qcmsg.human { border-color: #3a5f94; background: #f1f5ff; }
+.qc .qcmsg.system { border-color: #9fa6ae; background: #f6f7f8; }
+.qc form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.qc details { margin: 5px 0; }
+.qc h4 { margin: 12px 0 4px; }
+.qc .tiles article h2 { font-size: 25px; }

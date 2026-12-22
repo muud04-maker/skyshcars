@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),load=require('./lib.cjs');
 const db=load('db.js'),control=load('agent-control.js'),catalog=load('ai-catalog.js'),state=load('conversation-state.js');
 const oversight=load('turn-oversight.js');
-test('draft reviewed in order, reused only for matching evidence, invalidated on price change',async t=>{
+test('deterministic correction avoids unnecessary consultation; draft reused only for matching evidence; invalidated on price change',async t=>{
  const old=process.env.DEEPSEEK_API_KEY;process.env.DEEPSEEK_API_KEY='offline-test';
  t.after(()=>{if(old===undefined)delete process.env.DEEPSEEK_API_KEY;else process.env.DEEPSEEK_API_KEY=old});
  const mock=(m,name,fn)=>t.mock.method(m,name,fn);
@@ -28,7 +28,7 @@ test('draft reviewed in order, reused only for matching evidence, invalidated on
  mock(load('agents/model.js'),'callAgentJson',async({context})=>context.work?{decision:'pass'}:{decision:'revise',reply:'The Ninja 400 is $3,594. Would you like photos?'});
  const input={conversationId:1,burst:[{id:9,body:'How much?',message_type:'text'}],words:'How much?'};
  const draft=await oversight.reviewedReply(input,true,'g');
- assert.deepEqual(sequence,['work','supervisor']);assert.match(draft.text,/3,594/);
+ assert.deepEqual(sequence,[]);assert.match(draft.text,/3,594/, 'deterministic shortPrice repair handles a clean price correction without a model call');
  assert.equal(await oversight.validTurn(1,9,'g','L'),false);
  due=1;
  assert.equal(await oversight.validTurn(1,9,'g','L'),true);
