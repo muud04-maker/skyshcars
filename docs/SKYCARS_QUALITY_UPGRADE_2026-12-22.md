@@ -75,6 +75,13 @@ Administrator controls: mark correct/incorrect/resolved; submit correction to AI
 - Data actions: 11 sales_quality_verdicts rows (6 necessary, 5 unnecessary); 650/832/907 released without send; 956/839 released after fixes and recovered by watchdog, replies delivered and quality review ok. At 14:45 current supervisor_wait=5, pending=0.
 - Work/consultation path was exercised live by the false-positive investigations (sales_consultations 11 work + 8 supervisor, completed). No synthetic customer message was sent.
 
+## Post-hotfix live follow-up (14:45–14:52 UTC)
+
+- 14:39:17–14:40:07, conversation 956 payment wording: three draft_decision records with work=model_revise, supervisor=not_required. Work supplied safer payment wording, the candidate passed inspectTurn, and reply 19197 was delivered 14:41:01 with reply_quality_review ok. This is live evidence of the Work-only correction path working without a Supervisor call. A preceding 14:38:24 candidate was blocked by the payment-risk regex matching the negated phrase "not pay us directly"; Work then rewrote the wording and the flow continued.
+- At 14:42:12 the customer said "Alright". The reply attempt was correctly classified ack_only and no extra message was sent; answered_through_id=19199.
+- 14:50:28–14:51:31, conversation 959 French "Bonjour ! Puis-je en savoir plus à ce sujet ?": draft_decision confidence 95 work=not_required supervisor=not_required (zero review calls), reused draft, reply 19204 delivered after 63 s, reply_quality_review ok (French reply and welcome links). This confirms the direct path on a new, ordinary conversation after all hotfixes.
+- State at 14:52:01 UTC: pending_ai_reply_at none, supervisor_wait holds 5 (835,876,905,918,930), no new supervisor_waiting_for_staff event since 14:45. 
+
 ## Remaining / follow-up
 
 - Five old holds remain necessary: 835 finance + unreadable edit; 876/905/918/930 unreadable media. Human staff must read / decide.
