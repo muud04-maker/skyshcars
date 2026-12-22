@@ -40,3 +40,10 @@ Updated 2026-12-22 (Asia/Shanghai). Separates pre-existing production conditions
 - If automatic owner reporting is wanted, explicitly approve the destination number and approved template, then set SC_OWNER_NUMBER / SC_OWNER_TEMPLATE / SC_OWNER_LANGUAGE / SC_OWNER_UTC_HOUR and SC_OWNER_REPORT=enabled. This was intentionally not done.
 - Optional: set NEXT_PUBLIC_SITE_URL and SC_BACKUP_AT in Hostinger env; align Hostinger Node to 24 if desired.
 - Optional: run a live authorised-staff-number test after deployment to confirm the 60-second double-message merge and model review path end to end.
+
+
+## Live observation after first deploy (now fixed in 021208d)
+
+- A verified-contact conversation (#4, the owner's own number record Dr Mohamud Bashir) got re-queued by reply-watchdog after the webhook had deliberately cleared its Sales queue. The new review rules also passed a reply that quoted a 2014 Suzuki Hayabusa at $6,531 in answer to a message that said 2013 Suzuki Hayabusa 1340cc at $5,424; the post-send quality reviewer then flagged vehicle_year_mismatch (requested_years [2013], mentioned_years [2014]). Message 19075 was delivered to that verified contact at 12:31:05 UTC; no ordinary customer was affected in this observation.
+- Fixes deployed in 021208d: pre-send inspectTurn blocks this 4-digit-year mismatch (with guards for currency/budget wording); reply-watchdog excludes whatsapp_verified_contacts records. Offline regression test added; 703/703 tests pass. A fresh live qualifying customer message has not yet been observed, so verify the new guard in production when traffic appears.
+- Lesson: the new review gate is heuristic and not a guarantee of semantic correctness. The existing post-send quality review is still needed and its failures must be reviewed.

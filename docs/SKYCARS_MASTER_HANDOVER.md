@@ -69,7 +69,7 @@ Last updated: 2026-12-22 20:20 +08:00 (Asia/Shanghai). This file is the first th
 1. SSH: ssh -i "$env:USERPROFILE\.ssh\skycars_hostinger" -p 65002 u110431207@185.232.14.56; check readlink ~/domains/skyshcars.com/hbuilds/current and tail the newest hbuilds/logs/<build>/*.log.
 2. On the server: set -a; . ~/domains/skyshcars.com/hbuilds/config/.env; set +a; then mysql -h "$DB_HOST" -P "$DB_PORT" -u "$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" -e "SELECT * FROM sc_ticks; SELECT worker,seen FROM sc_ticks; SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND (table_name LIKE 'sc\_%' OR table_name IN ('sales_turn_reviews','sales_dispatch'));"
 3. Open https://skyshcars.com/admin/sales-suite?tab=health in a logged-in owner browser; confirm both worker check-ins are recent (age < 300s) and no overdue/new errors.
-4. Local checks from skyshcars-work: npm ci; npm run check:ai (702 tests at this time); npx tsc --noEmit; npm run build. Do not run `npm start` against production DB with cron enabled.
+4. Local checks from skyshcars-work: npm ci; npm run check:ai (703 tests at this time); npx tsc --noEmit; npm run build. Do not run `npm start` against production DB with cron enabled.
 5. Staging procedure is in SKYCARS_TEST_RESULTS.md (local MariaDB 11.4 on 127.0.0.1:3307, database skycars_staging, staging env with outbound credentials blanked). It is disposable and was not committed.
 
 ## Things that were deliberately NOT done

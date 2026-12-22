@@ -7,7 +7,7 @@ Snapshot: 2026-12-22 ~20:20 +08:00 (12:20 UTC). Pre-deployment tests plus the st
 | Check | Result | Notes |
 |---|---|---|
 | npm ci | PASS | 77 packages installed from package-lock.json; npm audit printed 1 high advisory (pre-existing lockfile advisory; no dependency upgrade performed). |
-| npm run check:ai | PASS - 702 tests, 0 failed | about 5.9s; includes new 77-turn-review (4), 78-oversight (2), sales-suite (6 including the 540-case simulation) and 6 new engine checks in 33-release-hardening. 540 cases are generated from up to 60 priced vehicles (5 language drafts + 4 unsafe cases each). |
+| npm run check:ai | PASS - 703 tests, 0 failed | about 5.9s; includes new 77-turn-review (5), 78-oversight (2), sales-suite (6 including the 540-case simulation) and 6 new engine checks in 33-release-hardening. 540 cases are generated from up to 60 priced vehicles (5 language drafts + 4 unsafe cases each). |
 | npx tsc --noEmit | PASS | Node 24.21.0 and Node 22.24.0 both clean. |
 | npm run build (Node 24.21.0) | PASS | next build --webpack produced all routes including /admin/sales-suite, /admin/ai-agents/oversight and /offer/[token]. |
 | next build --webpack under Node 22.24.0 | PASS | Hostinger deploy runtime is Node 22 (verified in deploy log). |

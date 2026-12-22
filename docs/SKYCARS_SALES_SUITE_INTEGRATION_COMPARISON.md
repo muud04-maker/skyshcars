@@ -11,7 +11,7 @@
 
 - 36 tracked files modified, 22 new files. Content change: about +370 / -177 lines before the two integration edits below (owner report metrics + campaign-id check).
 - New files: DEPLOY-FIRST.md; 5 shared agent playbooks (docs/agents/COMPANY_CONSTITUTION.md, AGENT_COMMUNICATION.md, CUSTOMER_MEMORY.md, QUALITY_STANDARDS.md, SALES_EXAMPLES.md); 3 tests; src/app/admin/sales-suite/{page.tsx,actions.ts,suite.css}; src/app/admin/ai-agents/oversight/page.tsx; src/app/offer/[token]/{page.tsx,Print.tsx}; src/components/BuyerPanel.tsx; src/lib/{sales-suite,suite-monitor,turn-oversight}.ts; src/lib/ai-rules/{suite,suite-lab,turn-review}.ts.
-- No merge-conflict markers and no main-only feature was dropped by the overlay. The release was authored from a tree that already contained the latest Round25 changes (ad reference recognition, never-ask-stock wording, etc.). Existing files the ZIP changed include deliberate new wording (e.g. remove asking for a stock number) and new guard changes; all 702 tests pass after the merge.
+- No merge-conflict markers and no main-only feature was dropped by the overlay. The release was authored from a tree that already contained the latest Round25 changes (ad reference recognition, never-ask-stock wording, etc.). Existing files the ZIP changed include deliberate new wording (e.g. remove asking for a stock number) and new guard changes; all 703 tests pass after the merge.
 - 7 existing test files were edited by the ZIP to track the new architecture (string assertions changed to the new function/field names and six new engine tests). They were read line-by-line and do not merely relax failures. No production test was deleted.
 
 ## Existing production capabilities kept (spot-checked)
@@ -43,7 +43,7 @@
 
 ## Missing from the ZIP (kept from production, not reverted)
 
-- The complete previous main feature set (Round 24/25 corrections, verified-contact automatic publishing, full shipping partner directory, advanced filters, all QA fixes). Because the ZIP was applied on top of main and git diff showed no deletions of those blocks, they remain. Re-run the 702-test suite to confirm after any later merge.
+- The complete previous main feature set (Round 24/25 corrections, verified-contact automatic publishing, full shipping partner directory, advanced filters, all QA fixes). Because the ZIP was applied on top of main and git diff showed no deletions of those blocks, they remain. Re-run the 703-test suite to confirm after any later merge.
 - ZIP has no new Trust & Verification Center and no Order/Payment/Shipping manager (as requested). Existing payment policy, shipping partners, shipping estimate data, quotes/shipments are untouched.
 
 ## Database differences
@@ -63,7 +63,7 @@
 
 ## Deployment risks and mitigations
 
-- Overwriting recent main work: mitigated by branch + overlay diff + 702 tests + staging.
+- Overwriting recent main work: mitigated by branch + overlay diff + 703 tests + staging.
 - Duplicate queue processing from two cron endpoints: fixed by removing processDueAiReplies from automation; ai-replies owns queue/watchdog/draft recovery. Both still tick; shared supervision lock remains.
 - Duplicate/incorrect outbound sends: reserveSend in sales_dispatch before send; after acceptance only then markAnswered; uncertain (timeout/5xx/missing ack) is flagged and never automatically retried; definite rejection may retry max 3.
 - 60-second delay regression: constants untouched and git diff 5628b44 -- src/lib/ai-rules/ai-queue.ts is empty. Early prepare path cannot send (prepareOnly returns before reserve/send).

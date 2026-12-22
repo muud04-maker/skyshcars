@@ -17,10 +17,13 @@ const norm = (n: string, k?: string) => {
   return Number.isFinite(v) ? String(Math.round(k ? v * 1000 : v)) : '';
 };
 
+// French and some other locales write thousands with a (narrow) space: 3 594 USD.
+// Treat that as one amount rather than reading 594 as a price.
+const spacesAsThousands = (text: unknown) => String(text == null ? '' : text).replace(/(\d)[ \u00A0\u202F](?=\d{3}(?!\d))/g, '$1,');
 /** All money amounts in a text, as plain integer strings ("$1,200" -> "1200", "2k usd" -> "2000"). */
 export function amountsIn(text: unknown): string[] {
   const out: string[] = [];
-  for (const m of String(text == null ? '' : text).matchAll(AMOUNT)) {
+  for (const m of spacesAsThousands(text).matchAll(AMOUNT)) {
     const v = m[1] ? norm(m[1], m[2]) : norm(m[3], m[4]);
     if (v && v !== '0') out.push(v);
   }
@@ -31,7 +34,7 @@ export function amountsIn(text: unknown): string[] {
 function numbersIn(texts: unknown[]): Set<string> {
   const s = new Set<string>();
   for (const t of texts) {
-    for (const m of String(t == null ? '' : t).matchAll(/\d[\d,]*(?:\.\d+)?/g)) {
+    for (const m of spacesAsThousands(t).matchAll(/\d[\d,]*(?:\.\d+)?/g)) {
       const v = norm(m[0]);
       if (v) s.add(v);
     }

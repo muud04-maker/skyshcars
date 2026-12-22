@@ -37,13 +37,27 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
     const named=cars.filter(v=>v.model && label.includes(' '+norm(carTitle(v))+' '));
     const models=named.length?named:cars.filter(v=>v.model && norm(v.model).length>=2 && label.includes(' '+norm(v.model)+' '));
     const explicit=codeUnit || (models.length===1 ? models[0] : undefined);
-    if(prices.length && !codeUnit && models.length>1 && !models.some(v=>v.id===focus)) issues.add('ambiguous_vehicle');
+    // Legitimate multi-vehicle ad replies list several catalog units with their own prices.
+    // Accept them only when each clause names one candidate year/model whose price matches.
+    let multiOffer=false;
+    if(!codeUnit && models.length>1 && prices.length){
+      const covered=new Set<number>();
+      for(const clause of line.split(/[,;]|\s+(?:and|et|na|wa|و)\s+/i)){
+        const cp=amountsIn(clause).map(Number); if(!cp.length) continue;
+        let cm=models.filter(v=>norm(clause).includes(norm(v.model)) || (v.brand && norm(clause).includes(norm(v.brand))));
+        if(cm.length>1){ const years=[...String(clause).matchAll(/\b(19[89]\d|20[0-3]\d)\b/g)].map(x=>Number(x[1])); cm=cm.filter(v=>v.model_year!=null && years.includes(Number(v.model_year))); }
+        if(cm.length===1 && cm[0].price_usd && cp.every(p=>p===Number(cm[0].price_usd))) covered.add(Number(cm[0].id));
+      }
+      multiOffer=covered.size>=2 && prices.every(p=>models.some(v=>Number(v.price_usd)===p));
+    }
+    if(prices.length && !codeUnit && models.length>1 && !models.some(v=>v.id===focus) && !multiOffer) issues.add('ambiguous_vehicle');
     if(prices.length && codeUnit && models.length && !models.includes(codeUnit)) issues.add('identity_conflict');
     if(explicit){ previous=explicit; ids.add(explicit.id); }
     if(!prices.length) continue;
     if(focused && explicit && explicit.id!==focus && /^(?:how much|price|what(?:'s| is) the price)\??$/i.test(words.trim()) && !d.text.includes('\n') && !/alternativ|other option/i.test(line)) issues.add('unexpected_vehicle');
     if(codes.length && !codeUnit) issues.add('unknown_stock');
     if(codeUnit && named.length && !named.includes(codeUnit)) issues.add('identity_conflict');
+    if(multiOffer){ for(const v of models) ids.add(Number(v.id)); continue; }
     const unit=explicit || previous || focused;
     if(unit) ids.add(unit.id);
     const s=policy.shipping;

@@ -29,3 +29,7 @@ test('wrong model year is blocked before send but budget numbers are not years',
  assert.ok(!inspect('The 2021 Kawasaki Ninja 400 is $3,594.','I have $2,000 for a Kawasaki Ninja 400').issues.includes('vehicle_year_mismatch'));
  assert.ok(!inspect('The 2021 Kawasaki Ninja 400 is $3,594.','budget 2000 for a Kawasaki Ninja 400').issues.includes('vehicle_year_mismatch'));
 });
+test('legitimate two-vehicle French ad reply is not blocked',()=>{
+ const d='Bonjour ! Vous avez vu notre annonce avec la Kawasaki Ninja 400 2021 à 3 594 USD et la BMW X1 xDrive20Li 2018 à 11 606 USD. Laquelle des deux vous intéresse ?';
+ assert.deepEqual(inspect(d,'Bonjour ! Puis-je en savoir plus à ce sujet ?').issues,[]);
+});
