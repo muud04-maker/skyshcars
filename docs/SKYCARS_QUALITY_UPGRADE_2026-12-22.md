@@ -89,3 +89,29 @@ Administrator controls: mark correct/incorrect/resolved; submit correction to AI
 - The live false-positive bugs show why the deterministic checker must be regression-guarded on real combinations; the three exact cases now have tests. Continue to watch blocked drafts.
 - Request Work/Supervisor review records only the request. No automatic background review job was added.
 - No persistent monitoring after session; Hostinger cron has both workers alive and quality visibility is on demand.
+
+
+## 23 Dec follow-up — owner-reported French answers and new shipping agencies
+
+### What the owner reported and what we found
+
+- The quoted reply (conversation 962, message 19269, 15:39 UTC) was in French because the customer wrote French, but its CONTENT WAS WRONG. The customer came from a two-vehicle ad (Kawasaki Ninja 400 + BMW X1); the pre-review Sales draft correctly named those two. Work changed it to the Changan Eado PLUS 2020 because conversation_state.current_vehicle_id had been set to 101202 (A487) by history_recovery.
+- Root cause: history_recovery called matchVehicles on older messages and accepted any result with kind='one'. matchVehicles('Bonjour ! Puis-je en savoir plus à ce sujet ?') returns kind='one' for A487 with strongName=false because the word "plus" in "en savoir plus" matches the model "Eado PLUS". The Dec22 strongName guard was applied in other callers but NOT in history_recovery/findVehicles. history_recovery also scanned AI/customer messages instead of only staff-sent context.
+- Same bug had poisoned 9 contexts since morning: 934, 940, 941, 945, 949, 950, 951, 959, 962. Confirmed wrong Changan answers went out in 934 (msg 18679), 940 (18692), 959 (19204) and 962 (19269). The 961 and 941 holds (ambiguous_vehicle, price_mismatch) came from this poisoned context; those were not genuine business holds. Earlier in this report 959 was wrongly mentioned as a clean direct-path success — it was the same wrong-context bug. This addendum supersedes that statement.
+- The fix (commit 9a135fb, build 01a29ea5, live before 16:49 UTC): history_recovery now accepts ONLY sender='human' (staff) messages and only a strongName or stock_number match; findVehicles applies the same strongName/stock_number guard; matchVehicles prefers the unique candidate whose model phrase occurs (so staff message "Kawasaki Ninja 400 2021 ..." resolves A559 instead of tying with Z400 on the token 400). Tests 715 pass, tsc and build pass. New tests cover the 400 tie and staff-only strong context.
+
+### Data repair (no customer message sent)
+
+- Set current_vehicle_id=116774 (A559 2021 Kawasaki Ninja 400) with source quality_review_correction for 941,945,949,950,951,959 after confirming each has a staff message quoting that exact Kawasaki model/price. Added conversation_vehicle_events audit rows.
+- 962: current vehicle is NULL (unknown), conversations.mode='human', takeover_by='quality-review-ops', needs_staff=1, paused_by='staff' and a quality-hold reason. An internal system message marks the hold. Staff must apologise/clarify the two advertised vehicles before resuming AI. No WhatsApp message was sent.
+- Recorded sales_quality_verdicts: 4 incorrect-answer verdicts (934/940/959/962, issue weak_vehicle_context) and 2 unnecessary hold verdicts (941, 961). Verdict totals now: answer incorrect 4, hold necessary 6, hold unnecessary 7. Current supervisor_wait holds remain 5: 835,876,905,918,930. Pending 0.
+
+### Shipping agencies added (owner-provided)
+
+- GTC Cargo, Juba, South Sudan: +211 919 135 455 (owner/staff message 19198 in conversation 956, 22 Dec). Partner id 10. No street address was provided, and none was invented.
+- BuyPlus, Tanzania — two separate office contacts, same phone +255 762333666 (conversation 953: image 19101 logo "BuyPlus / Buy China, Ship Globally", message 19105 addresses):
+  - Arusha (id 11): Arusha CBD, Ward Kati, Makongoro Street, Near Stadium Ground, Plot number 55, Block G, 2nd Floor, BuyPlus Offices.
+  - Dar es Salaam (id 12): Building No.1, Victoria Noble Center, Plot No.89 Block 45B at Kijitonyama, Kinondoni, DSM, Floor 5, Room 505.
+- All three: partner_type shipping, country/service countries, categories car+motorcycle, share_contact=1, active=1, verified_at now, source owner-instruction-2026-12-22. Three rows because the partner lookup defines city-first contact; for Tanzania without a city it asks which city after selecting the country (already existing behaviour). No duplicate rows existed.
+- Updated shippingPartnerContextForSales prompt to include address: p.customer_summary alongside the existing phone/city/country so the exact office address can be shared. Verified partner coverage knowledge row (id 399) was rebuilt from active partner rows: 3428 chars, contains BuyPlus and GTC. docs/agents/SALES_PLAYBOOK.md directory updated with both names, phones, addresses and city-first instructions. Tests 74/74 etc included in the 715 pass.
+- One caveat for staff: WhatsApp availability of these phone numbers is not confirmed; they are telephone contacts.

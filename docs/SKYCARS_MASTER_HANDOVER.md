@@ -91,3 +91,7 @@ Last updated: 2026-12-22 20:20 +08:00 (Asia/Shanghai). This file is the first th
 ## Latest follow-up (2026-12-22 evening)
 
 See SKYCARS_QUALITY_UPGRADE_2026-12-22.md for the confidence-based Sales/Work/Supervisor consultation upgrade, bounded auto-correction, Supervisor-hold review, and /admin/conversation-quality (final code commit 5aef4c3, build 01a29e32, completed 14:43:08 UTC; three live deterministic-check false-positive hotfixes are recorded there). It supersedes the old "every turn is triple-reviewed" description in earlier docs.
+
+### 23 Dec follow-up (owner-reported French replies + shipping agencies)
+
+See the final section of SKYCARS_QUALITY_UPGRADE_2026-12-22.md. Commit 9a135fb / build 01a29ea5 fixed a weak "plus" match that put Changan A487 into history_recovery for 9 conversations (wrong answers in 934,940,959,962), corrected six states to Kawasaki A559, stopped 962 for staff, and added GTC Cargo South Sudan plus BuyPlus Arusha / Dar es Salaam shipping contacts with addresses. No customer message was sent.
