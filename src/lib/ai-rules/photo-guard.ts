@@ -27,7 +27,7 @@ const vesselName = (plan: PhotoGuardPlan) => String(plan?.title || '').trim() ||
 export function photoHonestyLine(plan: PhotoGuardPlan): string {
   const status = String(plan?.status || '');
   if (status === 'already_sent') return 'I sent the photos of this vehicle just above in this chat.';
-  if (status === 'no_vehicle') return 'Which vehicle would you like photos of? Send me the model or the stock number and I will check it for you.';
+  if (status === 'no_vehicle') return 'Which vehicle would you like photos of? Tell me the model name or the price and I will check for you.';
   return `We don't have exact photos of ${vesselName(plan)} yet. Our team can request real photos of this unit from the yard for you.`;
 }
 

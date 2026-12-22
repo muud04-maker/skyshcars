@@ -103,7 +103,7 @@ export function referralNote(i: ComposeIn) {
         const stock = c.stock_no ? ' (stock ' + c.stock_no + ')' : '';
         return '- ' + title + price + stock;
       }).join('\n');
-      return ' The customer arrived by tapping our shared Facebook advertisement. The verified vehicles featured in that ad are:\n' + lines + '\nAcknowledge the ad and show these options; NEVER say the ad details did not come through. Ask which of these vehicles they want to explore. Do not assume one model was meant. Use only their verified prices, years and stock above, and do not invent discounts or shipping.';
+      return ' The customer arrived by tapping our shared Facebook advertisement. The verified vehicles featured in that ad are:\n' + lines + '\nAcknowledge the ad and show these options; NEVER say the ad details did not come through. Ask which of these vehicles they want to explore. Do not assume one model was meant. Use only their verified prices, years and stock above, and do not invent discounts or shipping. If the customer wants something else, search the live AI catalog and offer matching vehicles from our inventory. NEVER ask for a stock number - refer to vehicles by model and price (for example the 2021 Kawasaki Ninja 400 at $3,594).';
     }
     const h: any = i.referralHint || {};
     const known = carTitle({ model_year: h.year || null, brand: h.brand || null, model: h.model || null });
@@ -294,7 +294,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         } else if (!current && !referralContext.referral && !named) {
           // Nothing to resolve from: ONE concise clarification, not a vague hold.
           if (isHardcodedLang(lang) && !isNegotiationQuestion(i.words)) return { text: clarifyVehicle(lang), lang, model: AI_MODEL, vehicleId: null, photoPlan, allowedNames: [], needsStaff: null };
-          vehicleFactNote = ` The customer asked about a vehicle but we cannot tell which one. Ask ONE short question in ${languageName(lang)}: name the model or send the stock number.`;
+          vehicleFactNote = ` The customer asked about a vehicle but we cannot tell which one. Ask ONE short question in ${languageName(lang)}: which model or price they mean.`;
         }
       }
     } catch { /* fall through to the normal path */ }
@@ -416,7 +416,9 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           catalog when matchVehicles is confident about ONE unit.
         */
         const dm = matchVehicles(cleanQuery, cars as any);
-        if (dm.kind === 'one' && dm.vehicle) {
+        // Require real model-name evidence: a lone token inside a longer model ("plus" in Eado PLUS)
+        // must never turn ordinary chat into a vehicle match (Dec 22 live wrong-car reply).
+        if (dm.kind === 'one' && dm.vehicle && dm.strongName) {
           const v: any = cars.find((c: any) => Number(c.id) === Number(dm.vehicle!.id)) || dm.vehicle;
           if (i.conversationId) await setCurrentCar(Number(i.conversationId), Number(v.id), 'match').catch(() => {});
           if (isHardcodedLang(lang)) {

@@ -18,7 +18,7 @@ import { rankReferralCandidates, referralHintFromCandidates, referralLooksMismat
 import { categoryHint, normalize } from './ai-rules/match';
 import { lastHumanVehicleSelection } from './vehicle-events';
 import { patternHintForTokens } from './sales-patterns';
-import { activeAdVehicleForSource } from './ad-campaigns';
+import { activeAdVehicleForSource, activeAdVehiclesForSource } from './ad-campaigns';
 
 export type ReferralMethod = 'correction' | 'campaign' | 'social_log' | 'url' | 'conversation' | 'human' | 'headline' | 'pattern' | 'none';
 /** A unit we recognised but may not be allowed to quote: name/stock/year (+ status) only, never price. */
@@ -191,6 +191,29 @@ export async function resolveReferral(
         if (ai) return { vehicle: ai, aiEnabled: true, method: 'campaign', ...context, ...campaign };
         const other = await vehicleSummary(Number(activeAd.vehicle_id));
         if (other) return { vehicle: other, aiEnabled: false, method: 'campaign', ...context, ...campaign };
+      }
+      /*
+        Dec 22: a shared post advertises SEVERAL vehicles. The 2026-12-22 ad has two active
+        campaign rows on one post id (2021 Kawasaki Ninja 400 $3,594 + 2018 BMW X1 $11,606).
+        Return ONLY those exact advertised units as the candidate shortlist. Without this the
+        generic text matcher read both offers and returned 8 unrelated vehicles, and the next
+        "send photos of that motorcycle" sent a Toyota Highlander.
+      */
+      if (!activeAd && !p?.vehicle_id) {
+        const shared = await activeAdVehiclesForSource(r.source_id).catch(() => [] as any[]);
+        if (shared.length > 1) {
+          const cands: ReferralSummary[] = [];
+          for (const a of shared.slice(0, 8)) {
+            const ai = await aiCarById(Number(a.vehicle_id)).catch(() => null);
+            if (ai) cands.push({ id: ai.id, stock_no: ai.stock_no, category: ai.category || null, brand: ai.brand, model: ai.model, trim_name: ai.trim_name, model_year: ai.model_year == null ? null : Number(ai.model_year), price_usd: ai.price_usd });
+            else { const o = await vehicleSummary(Number(a.vehicle_id)); if (o) cands.push(o); }
+          }
+          if (cands.length > 1) return {
+            vehicle: null, aiEnabled: false, method: 'campaign', ...context, candidates: cands,
+            campaignId: Number(shared[0].id) || null,
+            campaignInstructions: String(shared[0].ai_instructions || shared[0].notes || '').trim().slice(0, 4000) || null,
+          };
+        }
       }
     }
 

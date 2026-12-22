@@ -13,7 +13,7 @@ export type VehicleLite = {
   id: number; stock_no?: string | null; brand?: string | null; model?: string | null;
   trim_name?: string | null; model_year?: number | null; category?: string | null;
 };
-export type MatchResult = { kind: 'one' | 'candidates' | 'none'; vehicle?: VehicleLite; list?: VehicleLite[]; reason: string };
+export type MatchResult = { kind: 'one' | 'candidates' | 'none'; vehicle?: VehicleLite; list?: VehicleLite[]; reason: string; strongName?: boolean };
 
 const GENERIC_WORDS = new Set([
   'hybrid', 'suv', 'petrol', 'gasoline', 'gas', 'diesel', 'electric', 'ev', 'automatic', 'auto', 'manual',
@@ -222,8 +222,12 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
     const brandHit = phrase(brand) || tokenPart(brand);
     const modelHit = phrase(model) || tokenPart(model) || compactPart(model) || joinHit;
     const trimHit = phrase(trim) || compactPart(trim);
+    // "strongName" = full model/trim phrase, or an adjacent-word model join (mt09), NOT a lone
+    // generic token inside a longer model. Dec 22: "Bonjour ... en savoir plus" matched the
+    // Changan "Eado PLUS" on the single word "plus" and replied about an unrelated car.
+    const nameHit = phrase(model) || compactPart(model) || joinHit || phrase(trim) || compactPart(trim);
     const knownCategory = v.category === 'car' || v.category === 'motorcycle' ? String(v.category) : null;
-    return { v, brandHit, modelHit, trimHit, knownCategory, score: (brandHit ? 1 : 0) + (modelHit ? 2 : 0) + (trimHit ? 2 : 0) };
+    return { v, brandHit, modelHit, trimHit, nameHit, knownCategory, score: (brandHit ? 1 : 0) + (modelHit ? 2 : 0) + (trimHit ? 2 : 0) };
   });
 
   let pool = scored.filter((s) => s.brandHit || s.modelHit);
@@ -251,14 +255,14 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
   const unexplained = unexplainedTokens(q, list);
   if (pool.length === 1) {
     if (!strong(pool[0]) && unexplained.length) return { kind: 'none', reason: 'brand_only_insufficient' };
-    return { kind: 'one', vehicle: pool[0].v, reason: 'brand_or_model' };
+    return { kind: 'one', vehicle: pool[0].v, reason: 'brand_or_model', strongName: pool[0].nameHit };
   }
 
   const max = Math.max(...pool.map((s) => s.score));
   const best = pool.filter((s) => s.score === max);
   if (best.length === 1) {
     if (!strong(best[0]) && unexplained.length) return { kind: 'candidates', list: best.map((s) => s.v), reason: 'brand_only_insufficient' };
-    return { kind: 'one', vehicle: best[0].v, reason: 'best_match' };
+    return { kind: 'one', vehicle: best[0].v, reason: 'best_match', strongName: best[0].nameHit };
   }
   return { kind: 'candidates', list: pool.slice(0, 6).map((s) => s.v), reason: 'ambiguous' };
 }

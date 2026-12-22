@@ -45,7 +45,8 @@ test('photos already sent in this chat are pointed at, never promised again', ()
 test('a photo request we cannot resolve asks ONE short question instead of guessing', () => {
   const out = enforcePhotoHonesty('Sending you the photos now.', { status: 'no_vehicle' });
   assert.ok(/which vehicle would you like photos of/i.test(out.text));
-  assert.ok(/model or the stock number/i.test(out.text));
+  assert.ok(/model name or the price/i.test(out.text));
+  assert.ok(!/stock number/i.test(out.text), 'the customer is never asked for a stock number');
 });
 
 test('a photo request the reply ignores still gets an honest answer', () => {

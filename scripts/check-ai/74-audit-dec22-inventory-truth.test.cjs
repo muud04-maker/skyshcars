@@ -63,8 +63,9 @@ test('Dec22: right-hand drive, cc and automatic filters are enforced from live f
 });
 test('Dec22: a shown shortlist ends with a real next step, not the budget question again',()=>{
   const a=inventoryAnswer({kind:'brand',brand:'Toyota'},[COROLLA],'en',{totalAi:5}).text;
-  assert.match(a,/Would you like photos or details of one of these\?/);
+  assert.match(a,/Which one do you like\? Tell me the model or the price/);
   assert.doesNotMatch(a,/Tell me your budget or preferred brand/);
+  assert.doesNotMatch(a,/stock number/i);
 });
 test('Dec22: live guard fixes are wired into the composer',()=>{
   const src=fs.readFileSync(path.join(__dirname,'..','..','src/lib/sales-compose.ts'),'utf8');

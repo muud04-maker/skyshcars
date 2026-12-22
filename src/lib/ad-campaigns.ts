@@ -85,6 +85,22 @@ export async function activeAdVehicleForSource(sourceId: unknown) {
   return matches.length===1?matches[0]:null;
 }
 
+/**
+ * Every active campaign row for one Facebook post/ad id.
+ * Dec 22: a shared post can advertise SEVERAL vehicles (the 2026-12-22 post = 2021 Kawasaki Ninja
+ * 400 + 2018 BMW X1). Those campaign rows are the exact advertised shortlist; the generic text
+ * matcher must not expand it into unrelated catalogue rows.
+ */
+export async function activeAdVehiclesForSource(sourceId: unknown) {
+  const ref = String(sourceId || '').trim();
+  if (!ref) return [];
+  await ensureAdCampaignSchema();
+  return rows<any>(`SELECT id,vehicle_id,priority,ai_instructions,notes,facebook_ref,target_country,starts_at,ends_at FROM ai_ad_campaigns
+    WHERE facebook_ref=? AND status='active'
+      AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>=NOW())
+    ORDER BY priority DESC,featured DESC,updated_at DESC LIMIT 12`, [ref]);
+}
+
 export async function recentActiveAdContext(limit = 6) {
   await ensureAdCampaignSchema();
   return rows<any>(`SELECT a.id,a.vehicle_id,a.facebook_ref,a.notes,a.ai_instructions,a.priority,a.starts_at,a.ends_at,a.target_country,v.stock_no,v.brand,v.model,v.model_year,v.price_usd

@@ -283,10 +283,10 @@ const T = {
   },
   // The next step after showing real vehicles: do not keep asking for a budget/brand they just gave.
   nextStep: {
-    en: 'Would you like photos or details of one of these? Send me its stock number.',
-    so: 'Ma rabtaa sawirro ama faahfaahin ka mid ah kuwaan? Ii soo dir lambarka stock-ka.',
-    ar: '\u0647\u0644 \u062a\u0631\u064a\u062f \u0635\u0648\u0631\u064b\u0627 \u0623\u0648 \u062a\u0641\u0627\u0635\u064a\u0644 \u0639\u0646 \u0625\u062d\u062f\u0627\u0647\u0627\u061f \u0623\u0631\u0633\u0644 \u0644\u064a \u0631\u0642\u0645 \u0627\u0644\u0645\u062e\u0632\u0648\u0646.',
-    zh: '\u60a8\u60f3\u770b\u5176\u4e2d\u54ea\u4e00\u8f86\u7684\u7167\u7247\u6216\u8be6\u60c5\uff1f\u628a\u5e93\u5b58\u7f16\u53f7\u53d1\u7ed9\u6211\u3002',
+    en: 'Which one do you like? Tell me the model or the price and I will send you its photos and details.',
+    so: 'Midkee ayaad jeceshahay? Ii sheeg nooca ama qiimaha, sawirro iyo faahfaahin ayaan kuu soo dirnaa.',
+    ar: '\u0623\u064a\u0648\u0627\u062d\u062f\u0629 \u062a\u0639\u062c\u0628\u0643\u061f \u0623\u062e\u0628\u0631\u0646\u064a \u0628\u0627\u0644\u0637\u0631\u0627\u0632 \u0623\u0648 \u0627\u0644\u0633\u0639\u0631 \u0648\u0633\u0623\u0631\u0633\u0644 \u0644\u0643 \u0627\u0644\u0635\u0648\u0631 \u0648\u0627\u0644\u062a\u0641\u0627\u0635\u064a\u0644.',
+    zh: '\u60a8\u559c\u6b22\u54ea\u4e00\u8f86\uff1f\u544a\u8bc9\u6211\u578b\u53f7\u6216\u4ef7\u683c\uff0c\u6211\u5c31\u7ed9\u60a8\u53d1\u7167\u7247\u548c\u8be6\u60c5\u3002',
   },
 };
 type L = 'en' | 'so' | 'ar' | 'zh';

@@ -207,7 +207,25 @@ export async function vehicleMediaForMessage(text: string, conversationId?: numb
     const listedStocks = [...new Set((recentContext.match(/\bA\d{3,}\b/g) || []).map((x: string) => x.toUpperCase()))].slice(0, 3);
     if (listedStocks.length) {
       const listed = await findVehicles(listedStocks.join(' ')).catch(() => [] as any[]);
-      if (listed.length) vehicles = [listed.find((v: any) => Number(v.exact_photo_count || 0) > 0) || listed[0]];
+      if (listed.length) {
+        /*
+          Dec 22 live failure: the ad shortlist had a Kawasaki Ninja, BMW X1 and Toyota Highlander,
+          the customer said "send me picture for that motorcycle" and the old code picked the first
+          photo-backed row from SQL order - the Highlander CAR. Respect the noun they used.
+        */
+        let picks = listed;
+        if (picks.length > 1) {
+          if (/\b(motorcycles?|motorbikes?|bikes?|scooters?|moped|moto)\b/i.test(text)) {
+            const m = picks.filter((v: any) => String(v.category || '') === 'motorcycle');
+            if (m.length) picks = m;
+          } else if (/\b(cars?|suvs?|sedans?|jeep)\b/i.test(text)) {
+            const c = picks.filter((v: any) => String(v.category || '') === 'car');
+            if (c.length) picks = c;
+          }
+        }
+        if (picks.length === 1) vehicles = [picks.find((v: any) => Number(v.exact_photo_count || 0) > 0) || picks[0]];
+        else vehicles = picks;
+      }
     }
   }
 
@@ -411,7 +429,7 @@ HUMAN SALES BEHAVIOR:
   * status "no_exact_photos": say honestly that we do not have exact photos of this specific unit yet and that the team can request real photos from the yard. Never offer model, catalogue, stock or "similar" images as if they were this unit.
   * status "already_sent": say the photos were sent just above in this chat; do not promise to send them again.
   * status "no_vehicle" with "wanted" (e.g. "pickup"): say honestly we do not have one listed right now and offer to source one (ask budget/destination). Never ask "which vehicle".
-  * status "no_vehicle" without "wanted": ask which vehicle (model or stock number) they want photos of, suggesting 2-3 real options from matching_vehicles/available_inventory_by_brand.
+  * status "no_vehicle" without "wanted": ask which vehicle they want photos of - ask for the model name or the price, never a stock number, suggesting 2-3 real options from matching_vehicles/available_inventory_by_brand.
   * If photo_request is absent, do not promise or mention sending photos.
 - Never send a new message without a new customer message or an explicit admin action. The application enforces this too; do not create follow-up messages on your own.
 
@@ -422,7 +440,7 @@ SALES RULES:
 - If the exact requested vehicle is not listed, say it is not currently listed and offer sourcing. Ask only for missing details.
 - Shipping prices may only come from confirmed_rates. If no confirmed rate exists, explain briefly that the team must confirm it; continue helping in chat instead of immediately sending the customer away to a form.
 - For payment details, bank details, inspections, finance, guarantees, or anything not in verified facts/knowledge, say the team will confirm. For discount / best-price / last-price requests, follow the OWNER-APPROVED NEGOTIATION POLICY exactly (max USD 100 off the vehicle price; once only; never discount shipping or fees).
-- Mention stock number when it helps identify a specific vehicle. A website link is not required unless the link rules above say it is useful.
+- You may show the stock number next to a vehicle, but never ask the customer for one. Talk naturally about models and prices (for example 'the 2021 Kawasaki Ninja at $3,594'). A website link is not required unless the link rules above say it is useful.
 - Never claim a photo is the exact vehicle unless the verified listing has that photo.
 - No markdown tables. Avoid excessive bolding, headings, repeated emojis, and canned closings.
 
@@ -475,7 +493,7 @@ function photoLine(plan?:PhotoPlan|null){
   if(plan.status==='already_sent')return `I sent the photos of ${name} just above.`;
   if(plan.status==='no_exact_photos')return `We don't have exact photos of ${name} yet. Our team can request real photos of this unit for you.`;
   if(plan.wanted)return `We don't have a ${plan.wanted} listed right now, but our team can source one for you. What budget do you have in mind?`;
-  return 'Which vehicle would you like photos of? Send me the model or stock number.';
+  return 'Which vehicle would you like photos of? Tell me the model name or the price.';
 }
 
 function deterministicFallback(text:string,facts:any,past:any[],plan?:PhotoPlan|null,staffAnswer?:string){
