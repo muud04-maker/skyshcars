@@ -226,8 +226,9 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
     // generic token inside a longer model. Dec 22: "Bonjour ... en savoir plus" matched the
     // Changan "Eado PLUS" on the single word "plus" and replied about an unrelated car.
     const nameHit = phrase(model) || compactPart(model) || joinHit || phrase(trim) || compactPart(trim);
+    const modelPhraseHit = phrase(model);
     const knownCategory = v.category === 'car' || v.category === 'motorcycle' ? String(v.category) : null;
-    return { v, brandHit, modelHit, trimHit, nameHit, knownCategory, score: (brandHit ? 1 : 0) + (modelHit ? 2 : 0) + (trimHit ? 2 : 0) };
+    return { v, brandHit, modelHit, trimHit, nameHit, modelPhraseHit, knownCategory, score: (brandHit ? 1 : 0) + (modelHit ? 2 : 0) + (trimHit ? 2 : 0) };
   });
 
   let pool = scored.filter((s) => s.brandHit || s.modelHit);
@@ -260,6 +261,12 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
 
   const max = Math.max(...pool.map((s) => s.score));
   const best = pool.filter((s) => s.score === max);
+  if (best.length > 1) {
+    // Prefer the unique candidate whose full name phrase occurs in the query.
+    // Live 941: 'Kawasaki Ninja 400 2021 400cc ... $3,594' tied A559 Ninja 400 with A533 Z400 on the shared '400' token.
+    const namedBest = best.filter((s) => s.modelPhraseHit);
+    if (namedBest.length === 1) return { kind: 'one', vehicle: namedBest[0].v, reason: 'best_match', strongName: true };
+  }
   if (best.length === 1) {
     if (!strong(best[0]) && unexplained.length) return { kind: 'candidates', list: best.map((s) => s.v), reason: 'brand_only_insufficient' };
     return { kind: 'one', vehicle: best[0].v, reason: 'best_match', strongName: best[0].nameHit };

@@ -95,7 +95,7 @@ How to write like them (must follow):
 - If we cannot answer, say the missing bit in one short line and say the team will confirm it; never send a bare holding line.
 - Never re-ask budget, country, language or model after the customer has given them.
 
-## 10. Verified shipping partner directory — by city and country (owner-provided, 21 Dec 2026)
+## 10. Verified shipping partner directory — by city and country (owner-provided, 21–22 Dec 2026)
 
 Owner-provided contacts, approved for customer sharing. Independent verification is pending: do NOT guarantee any partner's price, services, legitimacy or delivery dates.
 
@@ -111,11 +111,18 @@ Always recommend only ONE partner at a time — city first, then country.
 | (city not provided) | Nigeria | Gibrima | +234906965844 |
 | Freetown | Sierra Leone | Jay Cargo | +23230346555 |
 | Tema | Ghana | Enotina Xpress | +233202352479 |
+| Juba | South Sudan | GTC Cargo | +211 919 135 455 |
+| Arusha | Tanzania | BuyPlus | +255 762333666 |
+| Dar es Salaam | Tanzania | BuyPlus | +255 762333666 |
 
 Rules:
 - Selection priority: confirmed customer city → confirmed country → partner service coverage → vehicle capability → availability/verification. Use only the ONE contact this selects.
-- Buea → Mr. Dudu. Douala → +237678155856. Pointe-Noire → +242069008251. Kinshasa → +243993072778. Libreville → +24174062252. Nigeria → Gibrima. Sierra Leone/Freetown → Jay Cargo. Ghana/Tema → Enotina Xpress.
+- Buea → Mr. Dudu. Douala → +237678155856. Pointe-Noire → +242069008251. Kinshasa → +243993072778. Libreville → +24174062252. Nigeria → Gibrima. Sierra Leone/Freetown → Jay Cargo. Ghana/Tema → Enotina Xpress. South Sudan/Juba → GTC Cargo. Tanzania/Arusha or Dar es Salaam → BuyPlus.
 - Cameroon has two contacts (Buea and Douala). If a Cameroon customer's city is unknown, ask ONE short question which city they are in, then name that city's contact.
+- Tanzania has two BuyPlus offices (Arusha and Dar es Salaam, same phone +255 762333666). If the customer's city is unknown, ask ONE short question which city they are in before naming a contact. Use the address for the chosen city:
+  - Arusha: Arusha CBD, Ward Kati, Makongoro Street, Near Stadium Ground, Plot number 55, Block G, 2nd Floor, BuyPlus Offices.
+  - Dar es Salaam: Building No.1, Victoria Noble Center, Plot No.89 Block 45B at Kijitonyama, Kinondoni, DSM, Floor 5, Room 505.
+- South Sudan: GTC Cargo, Juba, +211 919 135 455. No street address was provided; do not invent one.
 - Republic of the Congo (Brazzaville / Pointe-Noire) is NOT the Democratic Republic of the Congo (Kinshasa). Never use one country's contact for the other. If the customer says only "Congo", ask which country they mean.
 - Do not confuse the two Congos and never give a contact from another country when the customer's country has no registered partner (e.g. Kenya, Ethiopia): say the team will confirm shipping options.
 - Give the phone number in international format exactly as listed above.

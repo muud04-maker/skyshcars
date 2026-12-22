@@ -48,3 +48,11 @@ test('Dec22b: \"that motorcycle\" photo follow-up respects the category from the
   const src=fs.readFileSync(path.join(__dirname,'..','..','src/lib/ai.ts'),'utf8');
   assert.ok(src.includes("=== 'motorcycle'") && src.includes("=== 'car'") && src.includes('let picks = listed'),'photo shortlist respects motorcycle/car wording');
 });
+
+test('Dec23: staff Kawasaki Ninja 400 message resolves the shared 400 tie to the named unit',()=>{
+ const z400={id:116748,stock_no:'A533',model_year:2021,brand:'Kawasaki',model:'Z400',trim_name:'400cc',price_usd:2938,category:'motorcycle'};
+ const ninja={id:116774,stock_no:'A559',model_year:2021,brand:'Kawasaki',model:'Ninja 400',trim_name:null,price_usd:3594,category:'motorcycle'};
+ const r=matchVehicles('Motorcycle 🏍️🏍️🏍️ Kawasaki Ninja 400 2021 400cc · Price: $3,594 USD',[z400,ninja]);
+ assert.equal(r.kind,'one'); assert.equal(r.vehicle.stock_no,'A559'); assert.equal(r.strongName,true);
+ const g=matchVehicles('Bonjour ! Puis-je en savoir plus à ce sujet ?',[z400,ninja]); assert.notEqual(g.strongName,true);
+});

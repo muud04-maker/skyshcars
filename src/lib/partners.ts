@@ -230,6 +230,6 @@ export async function shippingPartnerContextForSales(query: string, opts: { cate
   if (!p || !p.phone) return '';
   const contact = p.contact_person || p.name;
   const place = [p.city, p.country].filter(Boolean).join(', ');
-  return ' VERIFIED SHIPPING PARTNER FOR THIS CUSTOMER\'S LOCATION — recommend ONLY this one contact: ' + JSON.stringify({ name: p.name, contact: contact, city: p.city || null, country: p.country || null, phone: p.phone, coverage: p.service_countries_list, categories: p.categories_list }) +
-    '. Reply guidance: tell the customer they can contact ' + contact + ' on ' + p.phone + ' for shipping to ' + place + ' and should confirm the shipping cost and arrangements directly with them. Never name a different partner, never guarantee the partner\'s price, services, legitimacy or delivery dates.';
+  return ' VERIFIED SHIPPING PARTNER FOR THIS CUSTOMER\'S LOCATION — recommend ONLY this one contact: ' + JSON.stringify({ name: p.name, contact: contact, city: p.city || null, country: p.country || null, phone: p.phone, address: p.customer_summary || null, coverage: p.service_countries_list, categories: p.categories_list }) +
+    '. Reply guidance: tell the customer they can contact ' + contact + ' on ' + p.phone + ' for shipping to ' + place + (p.customer_summary ? ' using this verified address/summary: ' + p.customer_summary : '') + ' and should confirm the shipping cost and arrangements directly with them. Never name a different partner, never guarantee the partner\'s price, services, legitimacy or delivery dates.';
 }

@@ -67,7 +67,7 @@ async function findVehicles(text: string) {
   }
   const cars = await loadAiCars();
   const m = matchVehicles(text, cars as any);
-  if (m.kind === 'one' && m.vehicle) return cars.filter(c => c.id === Number(m.vehicle!.id));
+  if (m.kind === 'one' && m.vehicle && (m.strongName || m.reason === 'stock_number')) return cars.filter(c => c.id === Number(m.vehicle!.id));
   if (m.kind === 'candidates' && m.list?.length) {
     const ids = new Set(m.list.map(x => Number(x.id)));
     return cars.filter(c => ids.has(c.id)).slice(0, 10);

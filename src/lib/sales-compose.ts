@@ -195,9 +195,10 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
       const hist=await history(i.conversationId,30);
       const pool=await loadAiCars();
       for(let hi=hist.length-1;hi>=0;hi--){
-        const hm:any=hist[hi]; if(!hm?.body||hm.sender==='system'||String(hm.message_type||'text')!=='text')continue;
+        const hm:any=hist[hi]; if(!hm?.body||hm.sender!=='human')continue;
         const mm=matchVehicles(String(hm.body||''),pool as any);
-        if(mm.kind==='one'&&mm.vehicle){historyVehicle=mm.vehicle;break;}
+        // Only a strong model/name match counts. 'plus' in 'Puis-je en savoir plus' is not a vehicle.
+        if(mm.kind==='one'&&mm.vehicle&&(mm.strongName||mm.reason==='stock_number')){historyVehicle=mm.vehicle;break;}
       }
       if(historyVehicle)await setCurrentCar(Number(i.conversationId),Number(historyVehicle.id),'history_recovery').catch(()=>{});
     }catch{}
