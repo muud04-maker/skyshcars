@@ -21,10 +21,10 @@ Owner request: re-check quality, correct holds/messages, add owner-provided ship
 
 All via admin conversation reply route (HTTP 200 with Meta message id). One message per conversation, context verified against state + last messages. Message IDs:
 - 547 ->19468, 757 ->19469, 782 ->19470, 788 ->19471, 820 ->19472, 838 ->19473, 884 ->19474, 888 ->19475, 897 ->19477, 928 ->19478, 931 ->19479, 937 ->19480; 979 text ->19487 plus photos 19483-19486.
-- 907 AI reply ->19436.
+- 907 AI reply ->19436. After the 979 photos the customer responded Wow / Beautiful / “U phone number wathspp”; admin reply 19494 at 18:28:32 answered that this is already the official WhatsApp and offered to prepare the quote. New photo customer reaction shows the outreach reached a real lead.
 Topics: 547 VIN request for the 2020 Ninja 400; 757 two-Corolla clarification; 782 GTR1400 price; 788 Portuguese price clarification; 820 Yamaha R6 + shipping question; 838 GTR1400 Harare address; 884 $800 budget next step; 888 Yamaha R1 3,238 USD; 897 Land Cruiser photos/shipping; 928 BYD EV details; 931 Ninja 400 Dar es Salaam quote; 937 Russia export documents; 979 exact Ninja 400 photos.
 - 888 was only sent after correcting state A487 -> A556 and regenerating its draft; 931 was sent after correcting A487 -> A559. 757 was manual after clearing false hold.
-- 12 manual reply messages + 979 photo/text + 907 automated path. API accepted; delivery_status updates still arriving (4 read, 2 sent, 15 NULL at check — webhooks pending).
+- 12 manual reply messages + 979 photo/text + 907 automated path + 979 follow-up 19494. API accepted; delivery_status updates still arriving (4 read, 2 sent, 15 NULL at check — webhooks pending). Final check 18:28 UTC: 9 holds (all necessary), pending 0, no new supervisor_wait event after 18:02.
 - Excluded: 169 last48 conversations whose last customer inbound is older than 24h (free-form WhatsApp not allowed); dataset shows marketing_opt_in=0 for all. No approved consent to send templates. Excluded unreadable media holds, human-mode conversations, QA test 910, supplier/verified-contact flow 4, and pure ack-only threads.
 - 4 remains a verified-contact/supplier workflow requiring different treatment; not a normal consumer lead.
 
