@@ -35,6 +35,12 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
     const codeUnit=codes.length===1 ? byStock.get(codes[0]) : undefined;
     const label=' '+norm(line)+' ';
     const named=cars.filter(v=>v.model && label.includes(' '+norm(carTitle(v))+' '));
+    // A stock code may be the only unique part when another unit shares the same short title and this one has a trim suffix.
+    // If the line names this code unit by year/brand/model, keep it in the candidate set instead of calling it a conflict.
+    if(codeUnit && !named.includes(codeUnit)){
+      const shortName=norm([codeUnit.model_year,codeUnit.brand,codeUnit.model].filter(Boolean).join(' '));
+      if(shortName && label.includes(' '+shortName+' ')) named.push(codeUnit);
+    }
     const models=named.length?named:cars.filter(v=>v.model && norm(v.model).length>=2 && label.includes(' '+norm(v.model)+' '));
     const explicit=codeUnit || (models.length===1 ? models[0] : undefined);
     // Legitimate multi-vehicle ad replies list several catalog units with their own prices.

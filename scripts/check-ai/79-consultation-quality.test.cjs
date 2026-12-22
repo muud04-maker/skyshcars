@@ -105,3 +105,11 @@ test('estimate total derived from prior final price plus shipping range is not a
  const r=tr.inspectTurn({lang:'en',vehicleId:116774,text},words,[car],116774,bp.DEFAULT_POLICY,3494);
  assert.deepEqual(r.issues,[]); assert.equal(r.finalOffer,3494);
 });
+
+test('stock code resolves a multi-option list where another unit shares its short title',()=>{
+ const tr=load('ai-rules/turn-review.js'),bp=load('business-policy.js');
+ const cars=[{id:116774,stock_no:'A559',model_year:2021,brand:'Kawasaki',model:'Ninja 400',trim_name:null,price_usd:3594,category:'motorcycle'},{id:116748,stock_no:'A533',model_year:2021,brand:'Kawasaki',model:'Z400',trim_name:'400cc',price_usd:2938,category:'motorcycle'},{id:116768,stock_no:'A553',model_year:2015,brand:'Yamaha',model:'MT-09',trim_name:'847cc',price_usd:4500,category:'motorcycle'},{id:7629,stock_no:'A323',model_year:2015,brand:'Yamaha',model:'MT-09',trim_name:null,price_usd:4539,category:'motorcycle'},{id:116771,stock_no:'A556',model_year:2008,brand:'Yamaha',model:'R1',trim_name:null,price_usd:3238,category:'motorcycle'}];
+ const text='We have both Yamaha and Kawasaki bikes in stock. Here are a few good ones:\n\n- 2021 Kawasaki Ninja 400 — $3,594 (A559)\n- 2021 Kawasaki Z400 — $2,938 (A533)\n- 2015 Yamaha MT-09 — $4,500 (A553)\n- 2008 Yamaha R1 — $3,238 (A556)\n\nWhich one do you like?';
+ const r=tr.inspectTurn({lang:'en',text,vehicleId:116774},'Yamaha or Kawasaki',cars,116774,bp.DEFAULT_POLICY);
+ assert.deepEqual(r.issues,[]); assert.equal(r.ids.length,4);
+});
