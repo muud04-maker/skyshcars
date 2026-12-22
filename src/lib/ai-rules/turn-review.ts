@@ -1,3 +1,4 @@
+import { detectRequestedYearMismatch } from '../automatic-supervision-rules';
 import { carTitle } from './vehicle-answer';
 import { amountsIn } from './answer-guard';
 import { isNegotiationQuestion } from '../negotiation-policy';
@@ -62,6 +63,18 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
       issues.add('price_mismatch');
     }
   }
+  // A reply that quotes the right price for the wrong model year is still wrong. Reuse the
+  // existing post-send detector before sending, but only when the message names a vehicle and
+  // clearly means a model year (currency amounts and budget wording are not years).
+  const yearWords = String(words)
+    .replace(/\$\s*(?:19[89]\d|20[0-3]\d)\b/g, ' ')
+    .replace(/\b(?:budget|under|below|max(?:imum)?|up to|around)\b[^.!?\n]{0,16}\b(?:19[89]\d|20[0-3]\d)\b/gi, ' ');
+  const normal = norm(yearWords);
+  const namesVehicle = cars.some((v) =>
+    (v.brand && normal.includes(norm(v.brand))) ||
+    (v.model && norm(v.model).length >= 2 && normal.includes(norm(v.model))) ||
+    (v.stock_no && String(words).toUpperCase().includes(String(v.stock_no).toUpperCase())));
+  if (namesVehicle && detectRequestedYearMismatch(yearWords, d.text)) issues.add('vehicle_year_mismatch');
   return {issues:[...issues],ids:[...ids],finalOffer};
 }
 export function shortPrice(car:AiCar, lang:string) {

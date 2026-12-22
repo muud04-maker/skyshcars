@@ -26,6 +26,7 @@ async function ensureReplyWatchdogSchema() {
  */
 export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes?: number; maxAgeHours?: number; maxAttempts?: number; dryRun?: boolean; resetEscalated?: boolean } = {}) {
   await ensureReplyWatchdogSchema();
+  await import('./verified-contacts').then(m => m.ensureVerifiedContactsSchema()).catch(() => null);
   if (opts.resetEscalated) await db().execute("UPDATE reply_watchdog_state SET attempts=0,status='pending' WHERE status='escalated'");
   const limit = Math.max(1, Math.min(40, Number(opts.limit) || 12));
   const minAge = Math.max(0, Math.min(1440, Number(opts.minAgeMinutes ?? 5)));
@@ -59,6 +60,8 @@ export async function processReplyWatchdog(opts: { limit?: number; minAgeMinutes
       AND li.created_at >= NOW() - INTERVAL ? HOUR
       AND NOT (COALESCE(s.needs_staff,0)=1 AND COALESCE(s.needs_staff_reason,'') LIKE 'SUPERVISOR_WAIT:%')
       AND NOT (COALESCE(s.paused_by,'')='supervisor_wait' AND (s.ai_paused_until IS NULL OR s.ai_paused_until > NOW()))
+      AND NOT EXISTS (SELECT 1 FROM whatsapp_verified_contacts vc
+        WHERE vc.conversation_id=c.id OR vc.phone=REPLACE(REPLACE(REPLACE(c.external_user_id,'+',''),' ',''),'-',''))
     ORDER BY li.id ASC LIMIT ?`, [minAge, maxAge, limit]).catch(() => [] as any[]);
   const results: any[] = [];
   for (const r of due) {

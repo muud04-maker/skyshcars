@@ -24,3 +24,8 @@ test('customer-facing wording uses model and price',()=>{
  for(const lang of ['en','fr','ar','so','zh'])assert.match(shortPrice(cars[0],lang),/Ninja 400.*3,594/);
  assert.ok(inspect('Send me the stock number').issues.includes('stock_request'));
 });
+test('wrong model year is blocked before send but budget numbers are not years',()=>{
+ assert.ok(inspect('The 2021 Kawasaki Ninja 400 is $3,594. Would you like the photos?','Do you have a 2013 Kawasaki Ninja 400?').issues.includes('vehicle_year_mismatch'));
+ assert.ok(!inspect('The 2021 Kawasaki Ninja 400 is $3,594.','I have $2,000 for a Kawasaki Ninja 400').issues.includes('vehicle_year_mismatch'));
+ assert.ok(!inspect('The 2021 Kawasaki Ninja 400 is $3,594.','budget 2000 for a Kawasaki Ninja 400').issues.includes('vehicle_year_mismatch'));
+});
