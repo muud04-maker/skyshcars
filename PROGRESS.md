@@ -195,3 +195,14 @@ See docs/ROUND22_INVENTORY_TRUTH_AND_FULL_SALE_FLOW_2026-12-22.md.
 - pickup body-type matching uses description/pickup model names.
 - complete sale playbook added (section 9) + work/supervisor QA watch-outs.
 - Tests: 655 pass (74-audit-dec22... 6 new). tsc + build pass.
+
+
+## Part 21 - Round 25: new two-vehicle ad + natural language (22 Dec)
+
+See docs/ROUND25_NEW_AD_RECOGNITION_AND_NATURAL_SALES_LANGUAGE_2026-12-22.md.
+- New FB ad ref 52572574187652: 2021 Kawasaki Ninja 400 $3,594 A559 + 2018 BMW X1 $11,606 A558 registered as active ai_ad_campaigns (ids 8,9).
+- Shared multi-offer ad now returns ONLY its exact campaigns as candidates (was 8 unrelated vehicles); old five-car ad benefits too.
+- strongName evidence stops the Changan Eado PLUS 'plus' false match and required category-aware photo follow-up.
+- Never ask stock number: all shortlist/clarify/photo prompt wording now uses model + price; playbook updated; 4-language tails updated.
+- Corrected affected leads via admin (931/932/933/934/942); owner had already handled 938/940/941.
+- 685 tests pass.
