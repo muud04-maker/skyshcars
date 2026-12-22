@@ -113,3 +113,12 @@ test('stock code resolves a multi-option list where another unit shares its shor
  const r=tr.inspectTurn({lang:'en',text,vehicleId:116774},'Yamaha or Kawasaki',cars,116774,bp.DEFAULT_POLICY);
  assert.deepEqual(r.issues,[]); assert.equal(r.ids.length,4);
 });
+
+test('Spanish two-vehicle ad with stock codes validates without false ambiguous/unbound issues',()=>{
+ const tr=load('ai-rules/turn-review.js'),bp=load('business-policy.js');
+ const cars=[{id:116774,stock_no:'A559',model_year:2021,brand:'Kawasaki',model:'Ninja 400',trim_name:null,price_usd:3594,category:'motorcycle'},{id:116773,stock_no:'A558',model_year:2018,brand:'BMW',model:'X1',trim_name:'xDrive20Li Zunxiang Edition',price_usd:11606,category:'car'}];
+ const words='¡Hola! Me gustaría conseguir más información sobre esto.';
+ const text='¡Hola! Gracias por escribirnos desde nuestro anuncio. Tenemos dos vehículos destacados: la Kawasaki Ninja 400 2021 a $3,594 (A559) y el BMW X1 xDrive20Li 2018 a $11,606 (A558).\n\n¿Cuál de los dos te gustaría conocer mejor?';
+ const r=tr.inspectTurn({lang:'es',text},words,cars,0,bp.DEFAULT_POLICY);
+ assert.deepEqual(r.issues,[]); assert.deepEqual(r.ids.sort(),[116773,116774]);
+});

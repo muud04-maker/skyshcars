@@ -48,7 +48,7 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
     let multiOffer=false;
     if(!codeUnit && models.length>1 && prices.length){
       const covered=new Set<number>();
-      for(const clause of line.split(/[,;]|\s+(?:and|et|na|wa|و)\s+/i)){
+      for(const clause of line.split(/;|,\s+|\s+(?:and|et|na|wa|y|e|و)\s+/i)){
         const cp=amountsIn(clause).map(Number); if(!cp.length) continue;
         let cm=models.filter(v=>norm(clause).includes(norm(v.model)) || (v.brand && norm(clause).includes(norm(v.brand))));
         if(cm.length>1){ const years=[...String(clause).matchAll(/\b(19[89]\d|20[0-3]\d)\b/g)].map(x=>Number(x[1])); cm=cm.filter(v=>v.model_year!=null && years.includes(Number(v.model_year))); }
@@ -61,7 +61,7 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
     if(explicit){ previous=explicit; ids.add(explicit.id); }
     if(!prices.length) continue;
     if(focused && explicit && explicit.id!==focus && /^(?:how much|price|what(?:'s| is) the price)\??$/i.test(words.trim()) && !d.text.includes('\n') && !/alternativ|other option/i.test(line)) issues.add('unexpected_vehicle');
-    if(codes.length && !codeUnit) issues.add('unknown_stock');
+    if(codes.length && !codeUnit && !multiOffer) issues.add('unknown_stock');
     if(codeUnit && named.length && !named.includes(codeUnit)) issues.add('identity_conflict');
     if(multiOffer){ for(const v of models) ids.add(Number(v.id)); continue; }
     const unit=explicit || previous || focused;
