@@ -87,3 +87,7 @@ Last updated: 2026-12-22 20:20 +08:00 (Asia/Shanghai). This file is the first th
 - _ops/baseline/baseline/lowpages.json: slower client-loaded admin page recheck.
 - _ops/check-ai-integration.log, _ops/build-integration.log, _ops/build-node22.log, _ops/tsc-integration.log.
 - D:\skyshcars-staging\: local MariaDB data, staging.env, staging state and screenshots (temporary; contains a copy of private data — delete after use).
+
+## Latest follow-up (2026-12-22 evening)
+
+See SKYCARS_QUALITY_UPGRADE_2026-12-22.md for the confidence-based Sales/Work/Supervisor consultation upgrade, bounded auto-correction, Supervisor-hold review, and /admin/conversation-quality (code commit cb0e444, build 01a29e0e, completed 14:03:36 UTC). It supersedes the old "every turn is triple-reviewed" description in earlier docs.
