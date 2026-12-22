@@ -206,3 +206,12 @@ See docs/ROUND25_NEW_AD_RECOGNITION_AND_NATURAL_SALES_LANGUAGE_2026-12-22.md.
 - Never ask stock number: all shortlist/clarify/photo prompt wording now uses model + price; playbook updated; 4-language tails updated.
 - Corrected affected leads via admin (931/932/933/934/942); owner had already handled 938/940/941.
 - 685 tests pass.
+
+
+## Sales Suite integration (Dec 22 evening)
+
+- Sales Suite ZIP applied on top of 5628b44; branch integration then fast-forwarded to main.
+- Three automated Hostinger deploys: eb0f67b -> 021208d -> d9d96e2 (final code). Final build 01a29dc8...; both worker ticks active.
+- 704 automated tests pass; tsc/build pass Node 24.21.0 and 22.24.0; staging verified all 8 tabs, quotations, pipeline, ads spend, buyer panel, lab, role, cron ticks.
+- Live supervision fixed two review defects: wrong-year reply passed (conversation 4) and French multi-vehicle reply falsely blocked (951). 951 delivered after correction via explicit AI Reply Now.
+- Docs: SKYCARS_MASTER_HANDOVER.md, SKYCARS_PRODUCTION_STATUS.md, SKYCARS_DEPLOYMENT_LOG.md, SKYCARS_AGENT_ARCHITECTURE.md, SKYCARS_TEST_RESULTS.md, SKYCARS_KNOWN_ISSUES.md, SKYCARS_RECOVERY_GUIDE.md, SKYCARS_SALES_SUITE_INTEGRATION_COMPARISON.md.

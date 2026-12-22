@@ -1,13 +1,13 @@
 # Sky Cars Sales Suite - test and verification results
 
-Snapshot: 2026-12-22 ~20:20 +08:00 (12:20 UTC). Pre-deployment tests plus the staging work are below. Post-deployment verification is appended after deployment.
+Snapshot: 2026-12-22 20:53 +08:00 (12:53 UTC). Pre-deployment tests, staging work and live post-deployment verification are below. Final test count: 704.
 
 ## Build and static checks (local)
 
 | Check | Result | Notes |
 |---|---|---|
 | npm ci | PASS | 77 packages installed from package-lock.json; npm audit printed 1 high advisory (pre-existing lockfile advisory; no dependency upgrade performed). |
-| npm run check:ai | PASS - 703 tests, 0 failed | about 5.9s; includes new 77-turn-review (5), 78-oversight (2), sales-suite (6 including the 540-case simulation) and 6 new engine checks in 33-release-hardening. 540 cases are generated from up to 60 priced vehicles (5 language drafts + 4 unsafe cases each). |
+| npm run check:ai | PASS - 704 tests, 0 failed | about 5.9s; includes new 77-turn-review (5), 78-oversight (2), sales-suite (6 including the 540-case simulation) and 6 new engine checks in 33-release-hardening. 540 cases are generated from up to 60 priced vehicles (5 language drafts + 4 unsafe cases each). |
 | npx tsc --noEmit | PASS | Node 24.21.0 and Node 22.24.0 both clean. |
 | npm run build (Node 24.21.0) | PASS | next build --webpack produced all routes including /admin/sales-suite, /admin/ai-agents/oversight and /offer/[token]. |
 | next build --webpack under Node 22.24.0 | PASS | Hostinger deploy runtime is Node 22 (verified in deploy log). |
@@ -71,3 +71,39 @@ Because the production DB user has ALL PRIVILEGES only on u110431207_skycars_ful
 - The owner digest is OFF because no SC_OWNER_* env is configured; no test message sent. Code path was covered only by offline tests; not live-verified.
 - Local staging MariaDB is 11.4 (prod 12.3): success does not guarantee identical optimizer timings; production page loads were tested directly after deploy.
 - Real-data complexity (multi-language replies, customer-specific memory) only partially covered by deterministic tests and DB queries.
+
+
+## Post-deployment verification (live)
+
+Three Hostinger deployments were made from main. All used Node 22 and completed automatically:
+- eb0f67b - first Sales Suite deploy; build 01a29db3-0f28-735c-8020-a26d9d1c4fda; completed 12:23:38 UTC (1m57s).
+- 021208d - year-mismatch + verified-contact watchdog fixes; build 01a29dc1-0197-7af5-9d2f-5abdf3fb3969; completed 12:38:45 UTC (1m57s).
+- d9d96e2 - French space-thousands + multi-vehicle false-block fixes; build 01a29dc8-ca84-7b3b-9217-84aeb6c80d91; log 2026-12-22_12-45-13_deploy.log; completed 12:47:22 UTC (2m1s). Final code commit.
+
+### After first deploy (eb0f67b)
+
+- Playwright post-deploy crawl with the real admin login: 70/70 routes HTTP 200 (including /admin/sales-suite and /admin/ai-agents/oversight), 0 console errors, 0 failed network requests. The same 3 pre-existing React #418 page errors persisted on /admin/admins, /admin/customers, /admin/social.
+- CUA Chrome (actual browser, same logged-in owner profile): loaded /admin/sales-suite?tab=overview and all 8 tabs (Owner report, Pipeline, Quotations, Manual ads, Inventory, Agent room, Training lab, Health), /admin/ai-agents/oversight, /admin, homepage and /vehicles/116774. Screenshots: evidence/post/sales-suite-*.webp, ai-agents-oversight.webp, admin-dashboard.webp, public-homepage.webp, vehicle-detail-buyerpanel.webp.
+- Live owner report rendered: 947 open chats, 11 qualified incl. won, 1 priority buyer (75+), 66 needs staff, 0 won, 0 lost, new customers 24h 42, active chats 24h 110, quotes/acceptances 24h 0, most discussed vehicles, sample range 01/10/2026 - 22/12/2026. (Changes as the business runs.)
+- Live /admin dashboard: 288 available, 288 AI-enabled, 233 sold, 425 cars, 119 motorcycles, 649 AI active chats, 163 human chats, 66 needs staff, 41 waiting >10 min, Group Reader RED offline (stale), Database/WhatsApp/DeepSeek/Facebook green.
+- Live oversight page: Queued 0, Overdue by 60s 0, Supervisor holds 8, Accepted 24h 0 initially, Uncertain 24h 0, Work 500/day and Supervisor 300/day (0 min cooldown), Playbooks loaded, DB connected, qualification bands and chat pipeline, credential presence checks only. No unresolved dispatches at that time.
+- Live Health after page loads: ai-replies 12:24:02 UTC, automation 12:24:03 UTC; later 12:27:02/03, 12:32:05/03, 12:33:02/03, 12:38:03/04, 12:40:04/04, 12:49:03/04; overdue 0; social exceptions 5 (4 failed + 1 uncertain) unchanged; Database size ~400.9 MB.
+- Production DB after opening pages: 119 tables (8 sc_ + sales_turn_reviews + sales_dispatch new); sc_ticks 2 rows. At 12:49:40 UTC: 554 vehicles, 19084 messages, 949 conversations, 959 customers, 2134 vehicle_media, 9 quote_requests. No existing table/data dropped.
+- Public /vehicles/116774 loaded in the browser with 8 photos, USD price 3,594, Enquiry language selector, Watch price on this device and WhatsApp confirmation link - BuyerPanel is visible live.
+- Read-only provider diagnostics: WhatsApp Graph 200 (verified_name sky second hand cars, quality GREEN); Facebook /me 200 (Sky second hand cars and motorcycle); Telegram getMe 200 (Skyshcarsbot); DeepSeek chat 200 in 979ms (deepseek-flash).
+
+### Live observations and fixes after first deploy
+
+- 12:24:21 UTC inbound from verified contact #4 cleared the Sales queue as designed. 12:30:02 watchdog re-queued that conversation (defect) -> 12:31:03 draft_checked ok -> accepted -> message 19075 delivered, then 12:31:06 post-send quality flagged vehicle_year_mismatch (requested 2013, mentioned 2014). Fix 021208d (pre-send year guard; watchdog excludes whatsapp_verified_contacts); 703 tests then passed.
+- Conversation 951 (French; two-vehicle Facebook-ad lead): inbound 12:33:39; early reviewedReply 12:33:48 model_pass/model_pass but issues ambiguous_vehicle, price_mismatch; blocked 12:34:41. The draft was correct. Root cause: amountsIn did not parse French space thousands (3 594 -> 594 etc.) and inspectTurn flagged a legitimate multi-vehicle list as ambiguous. Fix d9d96e2: space-thousand normalisation; clause-matched multi-offer validation; 704 tests pass.
+- After d9d96e2: POST /api/admin/conversations/951/mode {mode:"ai"} at 12:47:31 cleared the false supervisor hold (and, per design, inserts a system message and does not answer the old turn). Then POST /api/admin/conversations/951/ai-reply at 12:49:03: 200 {sent:true}. Events: 12:49:04 draft_checked ok issues []; 12:49:05 sales_dispatch accepted; message 19087 delivered; 12:49:06 reply_quality_review ok. Reply was the French two-car answer + welcome links.
+- Conversation 952 at 12:46:19 is an unsupported/unreadable media inbound. 12:47:02 automatic Work supervision created job 893 (human_required); 12:47:07 supervisor hold (SUPERVISOR_WAIT) placed. This is a legitimate staff-review hold, not cleared.
+- Total after fixes: sales_dispatch accepted 2 (19075 conv4, 19087 conv951), sales_turn_reviews row 1 existed before later accepted cleanup. No pending at 12:49:40. No console ERROR logged after deployments.
+
+### Remaining limits
+
+- No new normal customer conversation has yet completed the whole unattended early-review 60s path after the fixes (951 needed manual re-trigger after the false block). Continue watching draft_blocked/delivery_uncertain.
+- 60-second wall-clock delivery was not measured live; code constants unchanged and unit-tested; staging verifies mechanics only.
+- No test WhatsApp message to a customer, no Facebook post, no ad spend in production. No quotation created in production.
+- No DB change to existing tables. All 10 new tables were created by normal lazy code paths.
+- Three pre-existing admin page hydration page-errors, Invalid Date strings, Group Reader offline, and 4 failed + 1 uncertain social publications remain (see Known Issues).
