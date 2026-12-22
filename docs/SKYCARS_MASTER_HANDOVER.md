@@ -98,3 +98,6 @@ See the final section of SKYCARS_QUALITY_UPGRADE_2026-12-22.md. Commit 9a135fb /
 
 
 Later 965 follow-up: commit 9e68865 / build 01a29eae fixed a false multiOffer check (comma thousands split + Spanish y) and 965 was recovered by watchdog (reply 19331 at 17:00:09 UTC). 716 tests pass; final holds 6 including necessary unreadable-media 966; verdict counts incorrect4 / necessary7 / unnecessary8.
+
+
+Stored-budget 968 follow-up: commit 750652a / build 01a29edf; inspectTurn now receives slots.budget_usd so valid budget references do not false-block. 717 tests pass. Final hold counts after classifying 966/970/972 necessary and clearing 968: 8 current holds, verdicts necessary9/unnecessary9/incorrect4.
