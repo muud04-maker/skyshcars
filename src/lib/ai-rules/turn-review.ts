@@ -63,6 +63,9 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
     const s=policy.shipping;
     const ranges=unit?.category==='motorcycle'?[s.motorcycle_min,s.motorcycle_max]:
       unit?.category==='car'?[s.car_min,s.car_max]:[s.motorcycle_min,s.motorcycle_max,s.car_min,s.car_max];
+    // A sentence may combine the already-agreed unit price with a separate freight estimate.
+    // Do not let the word shipping make that prior final price look like an unauthorized amount.
+    const hasFreightEstimate=freight.test(line)&&prices.some(p=>ranges.includes(p));
     for(const price of prices){
       if(/\b(deposit|down payment|acompte|refund)\b|定金|عربون/i.test(line)){issues.add('payment_or_reservation');continue;}
       if(freight.test(line) && ranges.includes(price) && !/\b(vehicle price|bike price|car price)\b/i.test(line)) continue;
@@ -71,7 +74,8 @@ export function inspectTurn(d:ComposeOut, words:string, cars:AiCar[], focus:numb
       if(price===unit.price_usd) continue;
       if(price===100 && /discount|remise|reduction/i.test(line) && isNegotiationQuestion(words) && !priorFinal && prices.includes(unit.price_usd-100)) continue;
       if((isNegotiationQuestion(words)||priorFinal===price) && unit.id===focus && price>=unit.price_usd-100 && price<unit.price_usd &&
-        (!priorFinal || price===priorFinal) && (!finalOffer || price===finalOffer) && !freight.test(line)){
+        (!priorFinal || price===priorFinal) && (!finalOffer || price===finalOffer) &&
+        (!freight.test(line) || (hasFreightEstimate && price>Math.max(...ranges)))){
         finalOffer=price; continue;
       }
       issues.add('price_mismatch');
