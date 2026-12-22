@@ -21,7 +21,9 @@ test('Dec21: specs/currency/filler are not missing model names',()=>{
   assert.deepEqual(unexplainedTokens('Kawasaki gtr1400',[GTR]),[]);
   const i=inventoryIntent('Motorcycle 🏍️🏍️🏍️ Kawasaki Z1000 2015 1043cc · Price: $5,156 USD',['Kawasaki','Kawasaki Z1000']);
   assert.equal(i.brand,'Kawasaki Z1000','dirty brand labels must collapse to the specific brand, not "Kawasaki Z1000 and Kawasaki"');
-  assert.equal(i.maxPrice,5156);
+  // Dec 22: a pasted listing's Price field is the unit's price, not the customer's budget.
+  assert.equal(i.maxPrice,undefined);
+  assert.equal(i.maxYear,2015);
   const m=filterInventory([Z1000],i); assert.equal(m.length,1);
   assert.doesNotMatch(inventoryAnswer(i,m,'en',{totalAi:4}).text,/and Kawasaki Usd|Usd in stock/i);
 });

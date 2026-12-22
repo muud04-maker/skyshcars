@@ -21,7 +21,7 @@ import { buyingSignal, needsHumanNow, signalNextStep, signalStaffReason } from '
 import { flagForStaff } from './conversation-state';
 import { createTask } from './staff-tasks';
 import { DEFAULT_POLICY, getBusinessPolicy, policyNote } from './business-policy';
-import { isGenericOnly, normalize, matchVehicles, unexplainedTokens } from './ai-rules/match';
+import { isGenericOnly, normalize, matchVehicles, unexplainedTokens, stripSpecFields, isListingPaste } from './ai-rules/match';
 import { planPhotosForVehicles } from './whatsapp-photos';
 import { yearsIn, namedSpecificModel, narrowToNamedModel, sameModel } from './ai-rules/photo-pick';
 import { decideHold } from './ai-rules/answer-guard';
@@ -314,6 +314,7 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         const priorInv = inventoryIntent(recent, knownBrands);
         if (priorInv && priorInv.kind !== 'list' && priorInv.kind !== 'exists') { inv = priorInv; invText = recent; }
       }
+      const cleanQuery = stripSpecFields(String(invText || ''));
       if (inv) {
         let matched = filterInventory(cars as any, inv);
         /*
@@ -350,12 +351,18 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
           Brief items 58/73: a named brand/model we do not stock is a SOURCING request, not an
           availability answer. Queue it once per chat so a human can source it and mark it done.
         */
-        const missingRaw = inv.kind === 'brand' ? unexplainedTokens(invText, matched as any) : [];
+        /*
+          Dec 22 live failures: a pasted listing title was cut into nonsense "missing models"
+          ("BMW Manufacturer Brilliance Manufacturing Date June ..."). Only a short, direct
+          inventory question can name a missing model - never a long prose message or a listing.
+        */
+        const proseLike = cleanQuery.length > 140 || cleanQuery.split(/\s+/).filter(Boolean).length > 18;
+        const missingRaw = inv.kind === 'brand' && !proseLike && !isListingPaste(invText) ? unexplainedTokens(cleanQuery, matched as any) : [];
         let missingModel = missingRaw.filter((t: string) => !/^(?:motorcycles?|motorbikes?|bikes?|scooters?|mopeds?|cars?|vehicles?|vans?|trucks?|suvs?|sedans?|tricycles?)$/i.test(t))
           // Specs (300cc), currency words and filler are not model names (Dec 21 live failures).
           .filter((t: string) => !/^\d+(?:\.\d+)?(?:cc|ccm|hp|kw|kms?|kg|mm|cm|mi|miles?|litres?|liters?|cylinders?|gears?|seats?|seater|doors?|v)$/i.test(t) && !/^(?:usd|us|dollars?|euros?|gbp|aed|sar|naira|cedi|rand|possible|find|near|same|pricing|priced)$/i.test(t));
         if (!missingModel.length && inv.kind === 'brand') {
-          const mm = /\b([a-z]{1,5})[\s-]?(\d{2,4}[a-z]?)\b/i.exec(String(invText || ''));
+          const mm = /\b([a-z]{1,5})[\s-]?(\d{2,4}[a-z]?)\b/i.exec(cleanQuery);
           const num = mm ? Number(String(mm[2]).replace(/\D/g, '')) : 0;
           if (mm && !(num >= 1980 && num <= 2035) && !/^(?:need|want|have|looking|under|over|from|for|with|than|more|less|the)$/i.test(mm[1])) {
             // Never call a model missing when a matched row already spells it out (live: GTR1400 was
@@ -398,6 +405,24 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
         const factNote = ` The customer asked about our inventory. Use ONLY these facts: ${matched.length || cars.length} vehicles match, ${cars.length} vehicles are enabled in total. Options: ${show.join('; ') || 'none'}.${modelPhotos ? ' The exact photos of these units are being sent right after your text - say so briefly.' : ''}${!matched.length && inv.bodyType ? ` We have NO ${inv.bodyType} listed: say so honestly and offer to source one.` : ''} Answer in ${languageName(lang)} in 1-2 short sentences and do not invent vehicles, prices or counts.${matched.length ? '' : ' If nothing matches, say so honestly and offer another brand.'}${signalNote ? ` ${signalNote}` : ''} ${policyText}`;
         const phrased = await salesReply(text, i.conversationId, modelPhotos || photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + factNote + playbook.note + awareness + String(i.testNote || '') + ` Reply in ${languageName(lang)}.`, staffAnswer: playbook.refs[0]?.a });
         return { text: String(phrased || ''), lang, model: AI_MODEL, vehicleId: modelPhotos?.vehicleId || null, photoPlan: modelPhotos || photoPlan, allowedNames: names, needsStaff: (!cars.length) ? 'No AI inventory enabled' : null };
+      } else if (!inv && i.conversationId != null) {
+        /*
+          Dec 22 live failure: "I want the 2018 MT_09" hit the LLM, which produced the right price
+          but the amount guard held it ("Let me confirm that for you."). A model-only query has no
+          brand word at all, so inventoryIntent returns null. Resolve it directly from the live AI
+          catalog when matchVehicles is confident about ONE unit.
+        */
+        const dm = matchVehicles(cleanQuery, cars as any);
+        if (dm.kind === 'one' && dm.vehicle) {
+          const v: any = cars.find((c: any) => Number(c.id) === Number(dm.vehicle!.id)) || dm.vehicle;
+          if (i.conversationId) await setCurrentCar(Number(i.conversationId), Number(v.id), 'match').catch(() => {});
+          if (isHardcodedLang(lang)) {
+            return { text: vehicleDetails(v, lang, { maxLines: 9 }), lang, model: AI_MODEL, vehicleId: Number(v.id) || null, photoPlan, allowedNames: [carTitle(v)], needsStaff: null };
+          }
+          const oneFacts = ` The customer named this exact vehicle: ${carTitle(v)}${money(v.price_usd) ? ` - ${money(v.price_usd)}` : ''} (stock ${v.stock_no || ''}). Use ONLY these verified fields: ${vehicleDetails(v, 'en', { maxLines: 9 }).split('\n').slice(1).join(' | ')}. Answer in ${languageName(lang)} in 1-2 short sentences and offer the next step (photos, details or a shipping quote).`;
+          const phrasedOne = await salesReply(text, i.conversationId, photoPlan, { note: welcomeNote(i) + referralNote(referralContext) + oneFacts + playbook.note + awareness + ` ${policyText}`, staffAnswer: playbook.refs[0]?.a });
+          return { text: String(phrasedOne || ''), lang, model: AI_MODEL, vehicleId: Number(v.id) || null, photoPlan, allowedNames: [carTitle(v)], needsStaff: null };
+        }
       }
     } catch { /* any lookup problem falls through to the normal (or hold) path */ }
   }
@@ -420,9 +445,17 @@ export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise
   const facts = await import('./ai').then(a => a.buildFacts(text, '', i.conversationId)).catch(() => ({}));
   const activeAdText = await import('./ad-campaigns').then(m => m.recentActiveAdContext(8)).then((xs: any[]) => JSON.stringify(xs)).catch(() => '');
   const fxVerifiedText = await import('./fx-rates').then(m => m.fxContextForSales()).catch(() => '');
+  /*
+    Dec 22 live failures: the amount guard only accepted numbers that happened to be in the prompt
+    facts, so real catalogue prices the model quoted were treated as "unverified" and the customer
+    got the bare "Let me confirm that for you." line (15 times in 24h). Every price of an Available,
+    AI-enabled vehicle is a verified price; recent customer text is valid context too.
+  */
+  const catalogAmountText = (await loadAiCars(400).catch(() => [] as any[]))
+    .map((c: any) => String(Math.round(Number(c.price_usd) || 0))).filter((x: string) => x !== '0').join(' ');
   const hold = decideHold({
     reply: String(reply || ''), wantsAnswer, grounded,
-    verified: [policyText, knowledgeText, vehicleFactNote, JSON.stringify(facts || {}), activeAdText, fxVerifiedText, i.words],
+    verified: [policyText, knowledgeText, vehicleFactNote, JSON.stringify(facts || {}), activeAdText, fxVerifiedText, i.words, recent, catalogAmountText],
   });
   let needsStaff: string | null = null;
   if (hold.hold) needsStaff = hold.flag;

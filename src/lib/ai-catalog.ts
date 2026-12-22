@@ -63,10 +63,11 @@ export type AiCar = {
   id: number; stock_no: string; category: string; brand: string | null; model: string | null; trim_name: string | null;
   model_year: number | null; price_usd: number | null; mileage_km: number | null; engine: string | null; transmission: string | null;
   fuel_type: string | null; steering: string | null; color: string | null; location: string | null; exact_photo_count: number; created_at?: any;
+  description?: string | null;
 };
 
 const CAR_COLS = (a: string) => `${a}.id,${a}.stock_no,${a}.category,${a}.brand,${a}.model,${a}.trim_name,${a}.model_year,${a}.price_usd,${a}.mileage_km,${a}.engine,
-  ${a}.transmission,${a}.fuel_type,${a}.steering,${a}.color,${a}.location,${a}.created_at,
+  ${a}.transmission,${a}.fuel_type,${a}.steering,${a}.color,${a}.location,${a}.description,${a}.created_at,
   (SELECT COUNT(*) FROM vehicle_media m WHERE m.vehicle_id=${a}.id AND ${exactPhotoSql('m')}) exact_photo_count`;
 
 const norm = (r: any): AiCar => ({ ...r, id: Number(r.id), price_usd: r.price_usd == null ? null : Number(r.price_usd), model_year: r.model_year == null ? null : Number(r.model_year),

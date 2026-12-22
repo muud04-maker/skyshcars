@@ -9,6 +9,7 @@
 
 export type InvKind = 'exists' | 'list' | 'brand' | 'category' | 'budget' | 'filter';
 import { vehicleDisplayTitle } from '../display-title';
+import { stripSpecFields, isListingPaste } from './match';
 
 export type InventoryIntent = {
   kind: InvKind; brand?: string; brands?: string[]; category?: string; bodyType?: string;
@@ -48,7 +49,8 @@ const RANGE = /\b(?:between\s+|from\s+)?\$?(\d[\d,.]*)\s*(k\b)?\s*(?:-|–|—|\
 const CURRENCY = /(?:\$\s*|(?:usd|us\$|dollars?)\s*)(\d[\d,]*(?:\.\d+)?)\s*(k\b)?|(\d[\d,]*(?:\.\d+)?)\s*(k\b)?\s*(?:usd|us\$|dollars?|us\b)|(?:^|[\s(])(\d[\d,]*(?:\.\d+)?)\s*(k\b)(?=\s|$|[.,!?])/i;
 export function budgetRange(text: string){
   // Space / NBSP-grouped thousands ("10 000") become "10,000" before the numeric parsing.
-  let t = String(text || '');
+  // Dec 22: a pasted listing's "Price: $11,606" field is the unit's price, never the customer's budget.
+  let t = stripSpecFields(String(text || ''));
   for (let i = 0; i < 3; i++) t = t.replace(/(\d)[ \u00a0\u202f](?=\d{3}(?:\D|$))/g, '$1,');
   const r = RANGE.exec(t);
   if (r) {
@@ -148,7 +150,7 @@ function colorHint(text: string): string | undefined {
 
 /** Which inventory question is this (or null when it is not an inventory question at all)? */
 export function inventoryIntent(text: string, knownBrands: string[] = []): InventoryIntent | null {
-  const t = String(text || '').trim();
+  const t = stripSpecFields(String(text || '').trim()).trim();
   if (!t) return null;
   if (NOT_INVENTORY.test(t)) return null; // shipping / tracking / documents keep their own path
   const brandsFound = findBrands(t, knownBrands);
@@ -168,7 +170,8 @@ export function inventoryIntent(text: string, knownBrands: string[] = []): Inven
     ...(maxPrice && Number.isFinite(maxPrice) ? { maxPrice, minPrice } : {}),
     ...(moto ? { category: 'motorcycle' } : machinery ? { category: 'machinery' } : isCarWord ? { category: 'car' } : {}),
     ...(body ? { bodyType: body[1] } : {}),
-    ...ccRange(t),
+    // A cc in a pasted product title describes that unit; it is not a filter for the search.
+    ...(isListingPaste(String(text || '')) ? {} : ccRange(t)),
     ...(steeringHint(t) ? { steering: steeringHint(t) } : {}),
     ...(transmissionHint(t) ? { transmission: transmissionHint(t) } : {}),
     ...(fuelHint(t) ? { fuel: fuelHint(t) } : {}),
@@ -190,7 +193,7 @@ const has = (v: any, needle?: string) => !!needle && String(v || '').toLowerCase
 const AUTO_TX = /\b(automatic|auto|cvt|dct|amt|dual-clutch|dualogic|tiptronic)\b/i;
 function transmissionMatches(value: any, want: string) { const v = String(value || ''); if (!v.trim()) return false; return want === 'manual' ? /\bmanual\b/i.test(v) : AUTO_TX.test(v); }
 function fuelMatches(value: any, want: string) { const v = String(value || '').toLowerCase(); if (!v.trim()) return false; if (want === 'petrol') return /petrol|gasoline/.test(v); if (want === 'electric') return /electric|\bev\b/.test(v); return v.includes(want); }
-function engineCc(c: any): number | null { const m = /(\d{2,4})\s*cc/i.exec(String(c.engine || '') + ' ' + String(c.trim_name || '') + ' ' + String(c.model || '')); if (m) return Number(m[1]); const l = /(\d+\.\d+)\s*(?:l\b|litre|liter)/i.exec(String(c.engine || '')); return l ? Math.round(Number(l[1]) * 1000) : null; }
+export function engineCc(c: any): number | null { const m = /(\d{2,4})\s*cc/i.exec(String(c.engine || '') + ' ' + String(c.trim_name || '') + ' ' + String(c.model || '')); if (m) return Number(m[1]); const l = /(\d+\.\d+)\s*(?:l\b|litre|liter)/i.exec(String(c.engine || '')); return l ? Math.round(Number(l[1]) * 1000) : null; }
 
 /** Filter the AI-catalog rows for this intent (newest first). Never adds rows that were not passed in. */
 export function filterInventory(cars: InvCar[], intent: InventoryIntent): InvCar[] {
@@ -227,9 +230,9 @@ export function carTitle(c: InvCar) {
   Body type from the record. Supplier data rarely has a body-type column, so pickups are also
   recognised by well-known pickup model names ("Fengjun 7", "Hilux", "Poer"...).
 */
-const PICKUP_MODELS = /\b(pick[\s-]?ups?|hilux|navara|ranger|d-?max|fengjun|poer|wingle|tunland|t60|yuhu|warrior|triton|l200|amarok|bt-?50|kaicene|landtrek|cannon|frontier|np300|rich\s?6|tacoma|tundra|f-?150)\b/i;
+const PICKUP_MODELS = /\b(pick[\s-]?ups?|hilux|navara|ranger|d-?max|fengjun|poer|wingle|tunland|t60|yuhu|warrior|triton|l200|amarok|bt-?50|kaicene|landtrek|cannon|frontier|np300|rich\s?6|tacoma|tundra|f-?150|baodian)\b/i;
 export function matchesBodyType(c: InvCar, bodyType: string) {
-  const hay = `${c.trim_name || ''} ${c.model || ''} ${c.body_type || ''} ${c.title || ''}`.toLowerCase();
+  const hay = `${c.trim_name || ''} ${c.model || ''} ${c.body_type || ''} ${c.title || ''} ${c.description || ''}`.toLowerCase();
   if (bodyType === 'pickup') return PICKUP_MODELS.test(hay);
   return hay.includes(bodyType);
 }
@@ -278,6 +281,13 @@ const T = {
     ar: '\u0623\u062e\u0628\u0631\u0646\u064a \u0628\u0645\u064a\u0632\u0627\u0646\u064a\u062a\u0643 \u0623\u0648 \u0627\u0644\u0645\u0627\u0631\u0643\u0629 \u0627\u0644\u062a\u064a \u062a\u0641\u0636\u0644\u0647\u0627 \u0648\u0633\u0623\u0636\u064a\u0642 \u0627\u0644\u062e\u064a\u0627\u0631\u0627\u062a.',
     zh: '\u544a\u8bc9\u6211\u60a8\u7684\u9884\u7b97\u6216\u559c\u6b22\u7684\u54c1\u724c\uff0c\u6211\u5e2e\u60a8\u7f29\u5c0f\u8303\u56f4\u3002',
   },
+  // The next step after showing real vehicles: do not keep asking for a budget/brand they just gave.
+  nextStep: {
+    en: 'Would you like photos or details of one of these? Send me its stock number.',
+    so: 'Ma rabtaa sawirro ama faahfaahin ka mid ah kuwaan? Ii soo dir lambarka stock-ka.',
+    ar: '\u0647\u0644 \u062a\u0631\u064a\u062f \u0635\u0648\u0631\u064b\u0627 \u0623\u0648 \u062a\u0641\u0627\u0635\u064a\u0644 \u0639\u0646 \u0625\u062d\u062f\u0627\u0647\u0627\u061f \u0623\u0631\u0633\u0644 \u0644\u064a \u0631\u0642\u0645 \u0627\u0644\u0645\u062e\u0632\u0648\u0646.',
+    zh: '\u60a8\u60f3\u770b\u5176\u4e2d\u54ea\u4e00\u8f86\u7684\u7167\u7247\u6216\u8be6\u60c5\uff1f\u628a\u5e93\u5b58\u7f16\u53f7\u53d1\u7ed9\u6211\u3002',
+  },
 };
 type L = 'en' | 'so' | 'ar' | 'zh';
 const pick = (lang: string) => (['en', 'so', 'ar', 'zh'].includes(String(lang)) ? String(lang) as L : 'en');
@@ -293,7 +303,14 @@ export function inventoryAnswer(intent: InventoryIntent, cars: InvCar[], lang: s
   const n = cars.length;
   const noun = intent.category === 'motorcycle' ? 'motorcycles' : intent.category === 'machinery' ? 'machines' : intent.category === 'car' ? 'cars' : 'vehicles';
   const hasFilter = intent.minYear != null || intent.maxYear != null || intent.minPrice != null || intent.maxPrice != null || intent.minCc != null || intent.maxCc != null || intent.maxMileage != null || intent.transmission != null || intent.fuel != null || intent.steering != null || intent.color != null;
-  if (!n && L === 'en' && hasFilter) return { text: intent.kind === 'brand' ? `We don't currently have any ${String(intent.brand)} ${noun} matching those requirements. Try a wider budget or another model — tell me what matters most and I'll check what's available.` : `We don't currently have any ${noun} matching those requirements. Try a wider range or tell me what matters most.`, needsStaff: false };
+  const reqBits: string[] = [];
+  if (intent.steering === 'RHD') reqBits.push('right-hand drive');
+  if (intent.minCc != null && intent.maxCc != null) reqBits.push(`${Math.round((intent.minCc + intent.maxCc) / 2)}cc`);
+  if (intent.transmission) reqBits.push(intent.transmission);
+  if (intent.fuel) reqBits.push(intent.fuel);
+  if (intent.maxMileage != null) reqBits.push(`under ${Number(intent.maxMileage).toLocaleString('en-US')} km`);
+  if (intent.color) reqBits.push(intent.color);
+  if (!n && L === 'en' && hasFilter) return { text: intent.kind === 'brand' ? `We don't currently have any ${String(intent.brand)} ${noun}${reqBits.length ? ` with ${reqBits.join(', ')}` : ''} matching those requirements. Try a wider budget or another model — tell me what matters most and I'll check what's available.` : `We don't currently have any ${noun}${reqBits.length ? ` with ${reqBits.join(', ')}` : ''} matching those requirements. Try a wider range or tell me what matters most.`, needsStaff: false };
   if (intent.kind === 'brand' && !n) return { text: T.brandNo[L](String(intent.brand)), needsStaff: false };
   // A body type we do not stock (e.g. "do you have pick up"): say so honestly and offer sourcing -
   // never "Let me confirm" and never "Yes, we have N vehicles".
@@ -302,5 +319,5 @@ export function inventoryAnswer(intent: InventoryIntent, cars: InvCar[], lang: s
   if (intent.kind === 'exists') return { text: T.exists[L](n, noun), needsStaff: false }; // 'exists' means the filtered class itself (e.g. 213 cars, not all 272 vehicles)
   const lines = cars.slice(0, 3).map((c) => `- ${carTitle(c)}${money(c) ? ` - ${money(c)}` : ''}${c.stock_no ? ` (${c.stock_no})` : ''}`);
   const head = intent.kind === 'brand' ? T.brandYes[L](n, String(intent.brand), noun) : T.matching[L](n, noun);
-  return { text: `${head}\n${lines.join('\n')}\n${T.listTail[L]}`, needsStaff: false };
+  return { text: `${head}\n${lines.join('\n')}\n${T.nextStep[L]}`, needsStaff: false };
 }

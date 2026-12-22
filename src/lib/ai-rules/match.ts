@@ -43,7 +43,55 @@ const GENERIC_WORDS = new Set([
   'under', 'over', 'below', 'above', 'less', 'more', 'than', 'around', 'between', 'maximum', 'minimum', 'max', 'min', 'cheaper',
   // Scooter / motorcycle brands we do not stock: a requested brand is not a 'missing model'.
   'sym', 'kymco', 'vespa', 'piaggio', 'aprilia', 'ducati', 'triumph', 'harley', 'ktm', 'husqvarna', 'cfmoto', 'benelli',
+  // Dec 22 live failures: pasted listing text and normal questions left these words unexplained,
+  // producing nonsense denials such as "We don't currently have a BMW Manufacturer Brilliance ...".
+  'these', 'those', 'models', 'variant', 'variants', 'trim', 'trims',
+  'four', 'six', 'eight', 'cylinder', 'cylinders', 'cyl',
+  'cvt', 'dct', 'dsg', 'awd', '4wd', '2wd', 'rwd', 'fwd', '4x4', '4by4',
+  'turbo', 'turbocharged', 'seat', 'doors', 'door', 'suvs', 'sedans', 'hatchbacks',
+  'coupes', 'convertibles', 'wagons', 'vans', 'trucks', 'pickups', 'buses',
 ]);
+
+/*
+  Dec 22 live failures: customers paste the full product title that staff sent them
+  ("BMW X1 ... petrol · Manufacturer: BMW Brilliance · Manufacturing date: June 2018 · Engine: ...").
+  The spec fields are not part of the vehicle's name and a "Price: $11,606" field is not a budget.
+  Strip those fields before any match, budget or "missing model" decision.
+*/
+const SPEC_FIELD = /^(?:manufacturer|manufacture date|manufacturing date|engine|transmission|displacement|colour|color|actual mileage|mileage|insurance|price|selling price|steering|fuel|fuel type|body type|drive type|drivetrain|seats?|location|stock(?: no\.?| number)?|condition|vin|model year|year|make|model|power|torque|emission|warranty|registered|registration|ownership|import year|seating capacity|doors?)\s*[:：]/i;
+const LISTING_SPLIT = /\s*[·•|\u2022]\s*|\n+/;
+
+/** Remove the spec-field sections of a pasted listing, keeping its vehicle-name heading. */
+export function stripSpecFields(text: unknown): string {
+  const src = String(text == null ? '' : text);
+  if (!src.trim()) return '';
+  const parts = src.split(LISTING_SPLIT).map((x) => x.trim()).filter(Boolean);
+  const kept = parts.filter((p) => !SPEC_FIELD.test(p.replace(/^[^A-Za-z0-9]+/, '')));
+  const out = kept.join(' · ').replace(/\s+/g, ' ').trim();
+  return out || src.trim();
+}
+
+/** True when the text looks like a pasted listing with labelled spec fields. */
+export function isListingPaste(text: unknown): boolean {
+  const src = String(text == null ? '' : text);
+  return /[·•|\u2022]\s*(?:manufacturer|manufacturing date|engine|transmission|displacement|colou?r|actual mileage|mileage|insurance|price)\s*:/i.test(src)
+    || /\n\s*(?:manufacturer|manufacturing date|engine|transmission|displacement|colou?r|price)\s*:/i.test(src);
+}
+
+/** Classic edit distance, used only to forgive typos such as "corrola" -> "corolla". */
+function editDistance(a: string, b: string) {
+  if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > 2) return 99;
+  const prev = new Array(b.length + 1);
+  const cur = new Array(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    for (let j = 0; j <= b.length; j++) prev[j] = cur[j];
+  }
+  return prev[b.length];
+}
 
 export function normalize(s: unknown) {
   return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -85,15 +133,19 @@ export function categoryHint(text: unknown): 'motorcycle' | 'car' | null {
 
 /** Tokens of the query that no candidate explains: the evidence that we did not find what was named. */
 export function unexplainedTokens(query: unknown, list: VehicleLite[] = []) {
-  const q = normalize(query);
+  const q = normalize(stripSpecFields(query));
   if (!q) return [] as string[];
   const haystack = list.map((v) => `${normalize(v.brand)} ${normalize(v.model)} ${normalize(v.trim_name)}`).join(' ');
   const hayCompact = compact(haystack);
+  const hayTokens = tokens(haystack);
   const out: string[] = [];
   for (const t of tokens(q)) {
     if (!meaningful(t)) continue;
     if (new RegExp(`\\b${escapeRe(t)}\\b`).test(haystack)) continue;
     if (t.length >= 4 && hayCompact.includes(t)) continue;
+    // A one-letter typo or a trailing plural is not a "missing model".
+    if (t.length >= 3 && t.endsWith('s') && new RegExp(`\\b${escapeRe(t.slice(0, -1))}\\b`).test(haystack)) continue;
+    if (t.length >= 5 && hayTokens.some((h) => h.length >= 5 && Math.abs(h.length - t.length) <= 2 && editDistance(t, h) <= (Math.max(t.length, h.length) >= 6 ? 2 : 1))) continue;
     out.push(t);
   }
   return out;
@@ -122,7 +174,7 @@ function yearIn(q: string) {
  * candidate list, or nothing. Never invents a match.
  */
 export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchResult {
-  const q = normalize(query);
+  const q = normalize(stripSpecFields(query));
   if (!q) return { kind: 'none', reason: 'empty_query' };
   if (!list.length) return { kind: 'none', reason: 'empty_inventory' };
 

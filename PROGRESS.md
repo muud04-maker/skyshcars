@@ -179,3 +179,19 @@ the AI, and the worker applies the same rule). Suite is 234 tests.
 - Hold + welcome language: the hold builder gained Chinese and the welcome block gained a Chinese variant, so a Somali/Arabic/Chinese customer gets the hold line, the website line and the group invitation in their own language (URLs untouched, welcome still exactly once).
 - Inventory questions: added `ai-rules/inventory-intent.ts` (exists / list / brand / category / budget / filter) and wired it into the reply path BEFORE the model call. "Do you have cars?", "Gaari ma haysa?", "What cars do you have?", "Any Toyota?", "Do you have motorcycles?", "SUV?", "cars under $7000" are now answered from the AI Catalog rows (counts and cars come from the catalog, max 3 listed, nothing invented) instead of the "Let me confirm that for you." hold. A brand with no stock gets an honest no-match answer; a genuinely empty AI catalog gets the honest message + needs_staff; shipping/tracking/document questions still use the hold path. Short follow-ups like a bare "Toyota" are brand filters.
 - Tests: `17-language` (18 checks) and `18-inventory` (16 checks). Suite is 191 tests.
+
+
+## Part 20 - Round 22: inventory truth + complete sale flow (Dec 22)
+
+See docs/ROUND22_INVENTORY_TRUTH_AND_FULL_SALE_FLOW_2026-12-22.md.
+
+- Live audit after the 21 Dec deploy: 264 AI replies, 14 false denials, 15 bare holding lines.
+- Pasted listing titles (Manufacturer/Engine/Price fields) were read as missing models and the Price field as a budget -> stripSpecFields fixes all of it.
+- Spec words/plurals/typos no longer become missing model labels; prose messages are not mined for missing models.
+- amount guard now accepts every live AI-catalog price + recent customer text (15 false holds were real catalogue prices); invented amounts are still held.
+- model-only requests ("I want the 2018 MT_09") now resolve from the live catalog.
+- RHD/cc/transmission/fuel constraints are parsed and enforced; empty results say so honestly.
+- next-step tail after a shortlist is now "Would you like photos or details of one of these? Send me its stock number."
+- pickup body-type matching uses description/pickup model names.
+- complete sale playbook added (section 9) + work/supervisor QA watch-outs.
+- Tests: 655 pass (74-audit-dec22... 6 new). tsc + build pass.
