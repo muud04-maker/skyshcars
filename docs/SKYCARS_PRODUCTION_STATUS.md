@@ -96,3 +96,12 @@ Builds completed this session:
 - 4 failed / 1 uncertain social posts remain. Pre-existing hydration errors and Invalid Date strings remain (see SKYCARS_KNOWN_ISSUES.md).
 - No end-to-end real WhatsApp message was sent as a test; owner-approved test number still needed for that confirmation.
 - Optional: approve owner digest configuration before enabling; align Node runtime; set NEXT_PUBLIC_SITE_URL.
+
+
+## Supervision addendum (checked 13:03 UTC)
+
+- Documentation-only commit b0fefaecaa88f52b5f857cde3cd0757146ab1aef deployed as build 01a29dce-dabf-7435-9f9f-53de0426f39b: log 2026-12-22_12-51-50_deploy.log, Deployment completed 12:54:44 UTC (2m54s). It contains no code change (same code as d9d96e2). Current symlink now points at that build. Monitoring continued to 13:03:16 (15m54s after the final code deploy).
+- 12:58:40 UTC new lead (conv 954) "Hello! Can I get more info on this?": ai_queued delay 60; 12:58:49 early draft_decision + draft_prepared work model_pass, supervisor model_pass, issues []; 12:59:12 draft_checked reused=true, model_pass/model_pass, issues []; 12:59:13 sales_dispatch accepted; message 19094 delivered 12:59:14; reply_quality_review ok. This exercises early review -> reuse -> final gate -> dispatch -> delivered success. The reply event says trigger "manual" (likely a staff/owner AI Reply Now action; no audit row was found), so this particular success does not prove unattended cron delivery.
+- 13:01:58 UTC conv 953 (after an earlier customer "Yes please, what kind of goods?" plus a staff voice note at 12:58:37): new message triggered early review; 13:02:07 both models answered model_revise (draft repeated intro); 13:03:00 supervisor_waiting_for_staff "Review required before sending this turn" (issues []). This is a legitimate staff-review hold, not cleared. Conversation 952's hold is also still valid (unreadable media).
+- Final supervision state 13:03:16 UTC: ticks ai-replies 13:03:10 (age 6s) and automation 13:03:03 (age 13s); pending 0; 3 accepted dispatches (conv 4, 951, 954), 4 review rows; 119 tables; homepage HTTP 200 in 1.3s. Only console ERROR line after deploys was Hostinger's normal "lsnode: no request in 300 seconds, exit." idle manager line at 13:02:51 (server wakes on next request). Next next-server processes observed after wakes = two, same current cwd, no stderr.
+- The 15-minute post-deployment observation window is complete. No persistent monitoring service was installed; continued monitoring relies on existing Hostinger cron and admin Health (reopen it later).

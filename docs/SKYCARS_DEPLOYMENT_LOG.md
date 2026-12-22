@@ -63,3 +63,11 @@ All times are UTC (Asia/Shanghai = UTC+8). See SKYCARS_PRODUCTION_STATUS.md for 
 - After hardening: 01a29dc1... / 021208d.
 - Current: 01a29dc8... / d9d96e2.
 - Roll back via Hostinger deployment list; database is additive and need not be restored for a code rollback. See SKYCARS_RECOVERY_GUIDE.md.
+
+
+## 9. Addendum (13:03 UTC)
+
+- Docs-only commit b0fefaec (12:51:36 +08) deployed as build 01a29dce at 12:54:44 UTC (2m54s). Same code as d9d96e2.
+- 12:58:40 conv954 new lead -> early model_pass both -> 12:59:12 reused draft checked ok -> accepted -> 19094 delivered 12:59:14 -> quality ok. Event trigger "manual" (staff/owner action likely), so do not count as unattended cron proof.
+- 13:01:58 conv953 new message after staff voice -> early review model_revise both -> 13:03:00 supervisor hold "Review required before sending this turn". Left for staff. Conv952 hold remains legitimate.
+- 13:03:16: ticks fresh (6s/13s), pending 0, dispatch 3 accepted, reviews 4, 119 tables, homepage 200 1.3s. Console only lsnode idle exit line. 15m54s after final code deploy.
