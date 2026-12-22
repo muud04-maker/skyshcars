@@ -79,7 +79,7 @@ export function isListingPaste(text: unknown): boolean {
 }
 
 /** Classic edit distance, used only to forgive typos such as "corrola" -> "corolla". */
-function editDistance(a: string, b: string) {
+export function editDistance(a: string, b: string) {
   if (a === b) return 0;
   if (Math.abs(a.length - b.length) > 2) return 99;
   const prev = new Array(b.length + 1);
@@ -111,6 +111,12 @@ const meaningful = (t: string) => t.length >= 3 && !GENERIC_WORDS.has(t) && !/^\
 function tokenJoins(s: unknown) {
   const ts = tokens(s); const out = new Set<string>();
   for (let i = 0; i < ts.length; i++) { let j = ''; for (let k = i; k < Math.min(ts.length, i + 4); k++) { j += ts[k]; out.add(j); } }
+  return out;
+}
+/** Only joins that span 2+ adjacent words ("mt 09" -> mt09), not the single words themselves. */
+function multiTokenJoins(s: unknown) {
+  const ts = tokens(s); const out = new Set<string>();
+  for (let i = 0; i < ts.length; i++) { let j = ts[i]; for (let k = i + 1; k < Math.min(ts.length, i + 4); k++) { j += ts[k]; out.add(j); } }
   return out;
 }
 
@@ -192,6 +198,7 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
   }
 
   const qJoins = tokenJoins(q);
+  const qJoinMulti = multiTokenJoins(q);
   const qTokens = new Set(tokens(q));
   const year = yearIn(q);
   const wantCategory = categoryHint(q);
@@ -205,9 +212,15 @@ export function matchVehicles(query: unknown, list: VehicleLite[] = []): MatchRe
     const tokenPart = (text: string) => tokens(text).some((t) => meaningful(t) && qTokens.has(t));
     // Whole-token joins only: a raw substring test matched Honda "Fit" inside "picture of it".
     const compactPart = (text: string) => { const c = compact(text); return c.length >= 3 && meaningful(c) && qJoins.has(c); };
+    // Dec 22: dirty brand cells ("Yamaha MT-09" + model "Yamaha MT-09") never matched a
+    // model-only query like "MT_09". Any adjacent-token join of brand/model/trim that appears
+    // as a whole token run in the query is real model evidence too.
+    const textJoins = multiTokenJoins(`${brand} ${model} ${trim}`);
+    let joinHit = false;
+    for (const j of qJoinMulti) if (j.length >= 3 && meaningful(j) && textJoins.has(j)) { joinHit = true; break; }
 
     const brandHit = phrase(brand) || tokenPart(brand);
-    const modelHit = phrase(model) || tokenPart(model) || compactPart(model);
+    const modelHit = phrase(model) || tokenPart(model) || compactPart(model) || joinHit;
     const trimHit = phrase(trim) || compactPart(trim);
     const knownCategory = v.category === 'car' || v.category === 'motorcycle' ? String(v.category) : null;
     return { v, brandHit, modelHit, trimHit, knownCategory, score: (brandHit ? 1 : 0) + (modelHit ? 2 : 0) + (trimHit ? 2 : 0) };

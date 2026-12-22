@@ -43,6 +43,7 @@ export function namedSpecificModel(brandUnits: any[], modelUnits: any[]) {
 }
 
 import { COMMON_BRANDS } from './inventory-intent';
+import { editDistance } from './match';
 
 const compactOf = (s: unknown) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -73,7 +74,14 @@ export function narrowToNamedModel<T>(units: T[], text: string): T[] {
     const m = modelPart(u);
     if (!m || /^\d+$/.test(m)) return false; // a year is not a model (legacy data can put the year inside brand/model)
     if (COMMON_BRANDS.some((b: string) => compactOf(b) === m)) return false; // dirty model cell equal to a brand word (e.g. Kawasaki BMW / model BMW) is not a named model
-    return joins.has(m);
+    if (joins.has(m)) return true;
+    // Dec 22: "Toyota Yaris" did not narrow because the model field is "Yaris L" (modelPart "yarisl")
+    // and "corrola" is a common one-letter-style misspelling of Corolla. Compare model WORDS to
+    // query words (>=3 letters) with a small typo tolerance so the named model is actually shown.
+    const modelWords = String(u.model || '').toLowerCase().split(/[^a-z0-9]+/).filter((w: string) => w.length >= 3 && !COMMON_BRANDS.some((b: string) => compactOf(b) === w));
+    if (modelWords.some((w: string) => wt.includes(w))) return true;
+    const near = modelWords.some((w: string) => w.length >= 5 && wt.some((q: string) => q.length >= 5 && Math.abs(q.length - w.length) <= 2 && editDistance(q, w) <= (Math.max(q.length, w.length) >= 6 ? 2 : 1)));
+    return near;
   });
   return hit.length ? hit : units;
 }

@@ -108,3 +108,18 @@ WORK_PLAYBOOK.md and SUPERVISOR_PLAYBOOK.md got the corresponding Dec 22 QA watc
 - After deployment: admin dry-run tests for the failing messages (BMW title, Venucia title,
   "Are these Toyota corrola models?", "I want the 2018 MT_09", RHD) and live monitoring for
   the next customer replies.
+
+
+## Addendum - rebased onto Round23/24 and two extra matcher fixes
+
+- Upstream already added advanced filters (cc window, transmission, steering, fuel, mileage, colour,
+  shipping directory, Verified Contacts). Our fixes were rebased on top; the advanced filters stay.
+- Live dry-run after the first deploy showed: "Toyota Yaris Four cylinder" and "Are these Toyota
+  corrola models?" still listed 28 Toyotas (the model was not narrowed), and
+  "I want the 2018 MT_09" matched a 2015 MT-09 (A553) because the 2018 unit has a dirty brand
+  ("Yamaha MT-09") that never matched the model-only query.
+- Fix: multi-word token joins (mt09, toyotaharrier) are now model evidence, and model narrowing
+  compares model words with a typo tolerance (Yaris L -> yaris; corrola -> corolla).
+  Live-catalog offline replay: "I want the 2018 MT_09" -> one, A341, 2018; "Toyota Yaris" -> A555;
+  "corrola" -> the Corolla family only.
+- Final suite: 680 tests, 680 pass.

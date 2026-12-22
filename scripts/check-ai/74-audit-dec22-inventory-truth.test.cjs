@@ -4,6 +4,7 @@ const test=require('node:test'); const assert=require('node:assert/strict'); con
 const fs=require('node:fs'), path=require('node:path');
 const {stripSpecFields,isListingPaste,unexplainedTokens,matchVehicles}=load('ai-rules/match.js');
 const {inventoryIntent,filterInventory,inventoryAnswer,engineCc,budgetRange}=load('ai-rules/inventory-intent.js');
+const {narrowToNamedModel}=load('ai-rules/photo-pick.js');
 
 const BMW={id:1,stock_no:'A558',brand:'BMW',model:'X1',trim_name:'xDrive20Li Zunxiang Edition',model_year:2018,category:'car',price_usd:11606,transmission:'8-speed automatic',fuel_type:'petrol',engine:'2.0T 192 hp L4',steering:'LHD',created_at:'2026-12-01'};
 const VENUCIA={id:2,stock_no:'A557',brand:'Venucia',model:'T90',trim_name:null,model_year:2018,category:'car',price_usd:4188,transmission:'manual',fuel_type:'petrol',engine:'2.0L',steering:'LHD',created_at:'2026-12-01'};
@@ -70,4 +71,21 @@ test('Dec22: live guard fixes are wired into the composer',()=>{
   assert.ok(src.includes('isListingPaste(invText)') && src.includes('proseLike'),'pasted listings/prose never become missing-model labels');
   assert.ok(src.includes("dm.kind === 'one'"),'model-only queries resolve from the live catalog');
   assert.ok(src.includes('i.conversationId') && src.includes("setCurrentCar(Number(i.conversationId), Number(v.id), 'match')"),'model-only match remembers the selected unit');
+});
+
+test('Dec22: the 2018 MT-09 query resolves to the 2018 unit, not a 2015 of the same model',()=>{
+  const fleet=[
+    {id:10,stock_no:'A553',brand:'Yamaha',model:'MT-09',trim_name:'847cc',model_year:2015,category:'motorcycle',price_usd:4500},
+    {id:11,stock_no:'A341',brand:'Yamaha MT-09',model:'Yamaha MT-09',trim_name:null,model_year:2018,category:'motorcycle',price_usd:6515},
+    {id:12,stock_no:'A343',brand:'Yamaha MT-09',model:'Yamaha MT-09',trim_name:null,model_year:2016,category:'motorcycle',price_usd:4833},
+  ];
+  const m=matchVehicles('I want the 2018 MT_09',fleet);
+  assert.equal(m.kind,'one'); assert.equal(m.vehicle.stock_no,'A341'); assert.equal(m.vehicle.model_year,2018);
+});
+test('Dec22: "Toyota Yaris" and "corrola" narrow the brand list to the named model',()=>{
+  const toyotas=[COROLLA,YARIS,{id:20,stock_no:'A550',brand:'Toyota',model:'RAV4',model_year:2024,category:'car',price_usd:27500}];
+  const y=narrowToNamedModel(toyotas,'Toyota Yaris Four cylinder');
+  assert.deepEqual(y.map(x=>x.stock_no),['A555']);
+  const c=narrowToNamedModel(toyotas,'Are these Toyota corrola models?');
+  assert.ok(c.length>=1 && c.every(x=>/corolla/i.test(String(x.model))),'corrola should narrow to Corolla');
 });
