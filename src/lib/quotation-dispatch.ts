@@ -70,8 +70,8 @@ export async function maybeSendQuotationAfterReply(conversationId: number, inbou
     if (!name || !phone || !destination || !vehicleId) return { sent: false, reason: 'missing-required-quote-fields' };
     const v: any = await one("SELECT id,stock_no,model_year,brand,model,engine,color,category,price_usd,status FROM vehicles WHERE id=? AND status='available' LIMIT 1", [vehicleId]);
     if (!v || !(Number(v.price_usd) > 0)) return { sent: false, reason: 'vehicle-not-available-or-unpriced' };
-    const previous: any = await one('SELECT id FROM quotation_documents WHERE conversation_id=? AND inbound_id=? AND vehicle_id=? LIMIT 1', [conversationId, inboundId, vehicleId]);
-    if (previous) return { sent: false, reason: 'quote-already-recorded-for-this-turn' };
+    const previous: any = await one("SELECT id FROM quotation_documents WHERE conversation_id=? AND vehicle_id=? AND status IN ('pending','sent') AND created_at>=NOW()-INTERVAL 1 DAY LIMIT 1", [conversationId, vehicleId]);
+    if (previous) return { sent: false, reason: 'quote-already-sent-for-this-vehicle-today' };
     const policy = await getBusinessPolicy();
     const isMoto = String(v.category || '').toLowerCase() === 'motorcycle';
     const shipMin = isMoto ? policy.shipping.motorcycle_min : policy.shipping.car_min;
