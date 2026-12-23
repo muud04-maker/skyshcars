@@ -124,7 +124,8 @@ export default function SkyCarsHomepage({
       <header className={styles.header}>
         <a className={styles.homeLogo} href="/" aria-label="Sky Cars Motorcycles home">{logo}</a>
         <form className={styles.search} action={inventoryUrl} role="search">
-          <select name="category" aria-label="Department" defaultValue="car" className={styles.searchDept}>
+          <select name="category" aria-label="Department" defaultValue="" className={styles.searchDept}>
+            <option value="">All vehicles — Cars, Motorcycles &amp; Machinery</option>
             <option value="car">Cars</option>
             <option value="motorcycle">Motorcycles</option>
             <option value="machinery">Machinery</option>
