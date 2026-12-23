@@ -66,8 +66,8 @@ export async function maybeSendQuotationAfterReply(conversationId: number, inbou
     if (!destination) {
       try { const f:any = await one("SELECT fact_value FROM customer_facts WHERE customer_id=? AND active=1 AND fact_key IN ('destination_country','destination_port') ORDER BY id DESC LIMIT 1",[info.customer_id]); destination = plain(f?.fact_value); } catch {}
     }
-    const vehicleId = Number(d?.vehicleId || info.current_vehicle_id || 0);
-    if (!name || !phone || !destination || !vehicleId) return { sent: false, reason: 'missing-required-quote-fields' };
+    const vehicleId = Number(d?.vehicleId || 0);
+    if (!name || !phone || !destination || !vehicleId) return { sent: false, reason: 'missing-required-quote-fields-or-no-vehicle-in-this-reply' };
     const v: any = await one("SELECT id,stock_no,model_year,brand,model,engine,color,category,price_usd,status FROM vehicles WHERE id=? AND status='available' LIMIT 1", [vehicleId]);
     if (!v || !(Number(v.price_usd) > 0)) return { sent: false, reason: 'vehicle-not-available-or-unpriced' };
     const previous: any = await one("SELECT id FROM quotation_documents WHERE conversation_id=? AND vehicle_id=? AND status IN ('pending','sent') AND created_at>=NOW()-INTERVAL 1 DAY LIMIT 1", [conversationId, vehicleId]);
