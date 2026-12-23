@@ -70,6 +70,8 @@ export async function maybeSendQuotationAfterReply(conversationId: number, inbou
     if (!name || !phone || !destination || !vehicleId) return { sent: false, reason: 'missing-required-quote-fields-or-no-vehicle-in-this-reply' };
     const v: any = await one("SELECT id,stock_no,model_year,brand,model,engine,color,category,price_usd,status FROM vehicles WHERE id=? AND status='available' LIMIT 1", [vehicleId]);
     if (!v || !(Number(v.price_usd) > 0)) return { sent: false, reason: 'vehicle-not-available-or-unpriced' };
+    const qual: any = await one('SELECT score,wants_to_buy FROM customer_qualifications WHERE customer_id=? LIMIT 1', [info.customer_id]).catch(() => null);
+    if (!qual || Number(qual.wants_to_buy) !== 1 || Number(qual.score) < 70) return { sent: false, reason: 'not-a-high-intent-buyer-requesting-quote' };
     const previous: any = await one("SELECT id FROM quotation_documents WHERE conversation_id=? AND vehicle_id=? AND status IN ('pending','sent') AND created_at>=NOW()-INTERVAL 1 DAY LIMIT 1", [conversationId, vehicleId]);
     if (previous) return { sent: false, reason: 'quote-already-sent-for-this-vehicle-today' };
     // Safety (23 Dec): a composed reply can carry a stale vehicle label. Only auto-send if this exact reply
@@ -82,7 +84,7 @@ export async function maybeSendQuotationAfterReply(conversationId: number, inbou
       const negative = /\b(?:don'?t|do not|doesn'?t|does not)\s+have\b|not\s+(?:available|in stock|listed)|no exact photos|unavailable|sold out/i.test(low);
       if (!namesThisVehicle || negative) return { sent: false, reason: 'reply-does-not-name-this-vehicle-positively' };
       const recentIn: any[] = await rows<any>("SELECT body FROM messages WHERE conversation_id=? AND sender='customer' AND direction='inbound' AND created_at>=NOW()-INTERVAL 45 MINUTE", [conversationId]).catch(() => []);
-      const quoteWords = /quote|quotation|price|how much|cost|total|order|devis|prix|combien|or[cç]amento|pre[cç]o|presupuesto|precio|cu[aá]nto|cotizaci[oó]n|\u0633\u0639\u0631|\u0643\u0645|\u0639\u0631\u0636 \u0633\u0639\u0631/i;
+      const quoteWords = /quote|quotation|devis|presupuesto|cotizaci[oó]n|or[cç]amento|\u0639\u0631\u0636 \u0633\u0639\u0631|\u62a5\u4ef7|\u898b\u7a4d/i;
       if (!recentIn.some((m:any) => quoteWords.test(String(m.body || '')))) return { sent: false, reason: 'no-recent-quote-intent' };
     }
     const policy = await getBusinessPolicy();
@@ -91,6 +93,14 @@ export async function maybeSendQuotationAfterReply(conversationId: number, inbou
     const shipMax = isMoto ? policy.shipping.motorcycle_max : policy.shipping.car_max;
     const now = new Date(); const until = new Date(now.getTime() + 7 * 86400000);
     const ref = 'SC-Q-' + now.toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(conversationId).padStart(4, '0') + '-' + randomBytes(2).toString('hex').toUpperCase();
+    let approvalRun = 0;
+    try {
+      const ac = await import('./agent-control');
+      const qt = 'QUOTATION PDF FINAL APPROVAL. Customer explicitly asked for a quotation. Qualified buyer: wants_to_buy=1, score=' + String(qual.score) + '. Customer: ' + name + '; phone ' + phone + '; destination ' + destination + '; exact vehicle: ' + [v.model_year,v.brand,v.model].filter(Boolean).join(' ') + ', stock ' + (v.stock_no||v.id) + '; USD price ' + Number(v.price_usd) + '; indicative shipping ' + shipMin + '-' + shipMax + '. All required fields are present and the customer asked for a quote. Check the thread context and consistency. Start your report exactly with APPROVED or REJECTED. Only approve an explicit customer quotation request for this exact vehicle, price and destination.';
+      approvalRun = await ac.runAgent('supervisor', qt, 'quotation-final-approval');
+      const run: any = await one('SELECT status,report FROM agent_control_runs WHERE id=? LIMIT 1', [approvalRun]);
+      if (run?.status !== 'success' || !/^\s*APPROVED\b/i.test(String(run.report||''))) return { sent: false, reason: 'supervisor-not-approved', approvalRun };
+    } catch (e:any) { return { sent: false, reason: 'supervisor-approval-error: '+String(e?.message||e).slice(0,200) }; }
     const payment = paymentPolicyAnswer(policy);
     const [ins]: any = await db().execute(`INSERT INTO quotation_documents
       (conversation_id,customer_id,vehicle_id,inbound_id,quote_ref,customer_name,phone,destination,payment_text,price_usd,shipping_min,shipping_max,status)
@@ -105,7 +115,7 @@ export async function maybeSendQuotationAfterReply(conversationId: number, inbou
     const metaId = await sendWhatsAppDocument(String(info.external_user_id || phone), bytes, filename, caption);
     await db().execute('UPDATE quotation_documents SET status=\'sent\',meta_message_id=? WHERE id=?', [metaId, insertedId]).catch(() => null);
     await outbound(conversationId, 'ai', 'Quotation PDF sent: '+filename+' ('+ref+')', 'supervisor-quotation', { type: 'document', externalId: metaId, status: 'sent' }).catch(() => null);
-    await agentEvent(conversationId, null, 'quotation_pdf_sent', 'ok', {quote_ref:ref,vehicle_id:vehicleId,price:Number(v.price_usd),destination,meta_message_id:metaId,approved_by:'supervisor-quotation'}).catch(() => null);
+    await agentEvent(conversationId, null, 'quotation_pdf_sent', 'ok', {quote_ref:ref,vehicle_id:vehicleId,price:Number(v.price_usd),destination,meta_message_id:metaId,approved_by:'supervisor-ai',approval_run:approvalRun}).catch(() => null);
     return { sent: true, quoteRef: ref, metaId };
   } catch (e: any) {
     const msg = String(e?.response?.data?.error?.message || e?.message || e).slice(0, 500);
