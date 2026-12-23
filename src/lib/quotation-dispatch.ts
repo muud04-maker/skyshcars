@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { db, one } from './db';
+import { db, one, rows } from './db';
 import { buildQuotationPdf } from './quotation-document';
 import { getBusinessPolicy, paymentPolicyAnswer } from './business-policy';
 import { sendWhatsAppDocument } from './meta';
@@ -50,7 +50,7 @@ function day(d: Date) { return d.toLocaleDateString('en-GB', { day: 'numeric', m
  * destination + an available exact vehicle with a positive verified USD price. Payment terms
  * come from the approved current business policy. Never fires for staff-review drafts.
  */
-export async function maybeSendQuotationAfterReply(conversationId: number, inboundId: number, d: ComposeOut) {
+export async function maybeSendQuotationAfterReply(conversationId: number, inboundId: number, d: ComposeOut, replyText?: string) {
   let insertedId = 0;
   try {
     if (d?.needsStaff || d?.reviewBlock) return { sent: false, reason: 'not-approved-for-auto-send' };
@@ -72,6 +72,19 @@ export async function maybeSendQuotationAfterReply(conversationId: number, inbou
     if (!v || !(Number(v.price_usd) > 0)) return { sent: false, reason: 'vehicle-not-available-or-unpriced' };
     const previous: any = await one("SELECT id FROM quotation_documents WHERE conversation_id=? AND vehicle_id=? AND status IN ('pending','sent') AND created_at>=NOW()-INTERVAL 1 DAY LIMIT 1", [conversationId, vehicleId]);
     if (previous) return { sent: false, reason: 'quote-already-sent-for-this-vehicle-today' };
+    // Safety (23 Dec): a composed reply can carry a stale vehicle label. Only auto-send if this exact reply
+    // names the same model/stock AND the customer has shown a quote/price/order intent in the last 45 minutes.
+    if (replyText !== undefined) {
+      const low = String(replyText || '').toLowerCase();
+      const model = String(v.model || '').toLowerCase().trim();
+      const stock = String(v.stock_no || '').toLowerCase().trim();
+      const namesThisVehicle = (!!stock && low.includes(stock)) || (model.length >= 3 && low.includes(model));
+      const negative = /\b(?:don'?t|do not|doesn'?t|does not)\s+have\b|not\s+(?:available|in stock|listed)|no exact photos|unavailable|sold out/i.test(low);
+      if (!namesThisVehicle || negative) return { sent: false, reason: 'reply-does-not-name-this-vehicle-positively' };
+      const recentIn: any[] = await rows<any>("SELECT body FROM messages WHERE conversation_id=? AND sender='customer' AND direction='inbound' AND created_at>=NOW()-INTERVAL 45 MINUTE", [conversationId]).catch(() => []);
+      const quoteWords = /quote|quotation|price|how much|cost|total|order|devis|prix|combien|or[cç]amento|pre[cç]o|presupuesto|precio|cu[aá]nto|cotizaci[oó]n|\u0633\u0639\u0631|\u0643\u0645|\u0639\u0631\u0636 \u0633\u0639\u0631/i;
+      if (!recentIn.some((m:any) => quoteWords.test(String(m.body || '')))) return { sent: false, reason: 'no-recent-quote-intent' };
+    }
     const policy = await getBusinessPolicy();
     const isMoto = String(v.category || '').toLowerCase() === 'motorcycle';
     const shipMin = isMoto ? policy.shipping.motorcycle_min : policy.shipping.car_min;

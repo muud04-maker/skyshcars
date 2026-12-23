@@ -251,5 +251,5 @@ export async function finishSend(id:number,last:number,status:string,external?:s
 export async function afterAccepted(id:number,last:number,d:ComposeOut,text:string){
   await db().execute('DELETE FROM sales_turn_reviews WHERE conversation_id=? AND inbound_id<=?',[id,last]);
   if(!d.needsStaff && d.guidanceIds?.length) await markGuidanceApplied(d.guidanceIds,id,text);
-  try { const q = await import('./quotation-dispatch'); await q.maybeSendQuotationAfterReply(id,last,d); } catch {}
+  try { const q = await import('./quotation-dispatch'); await q.maybeSendQuotationAfterReply(id,last,d,text); } catch {}
 }
