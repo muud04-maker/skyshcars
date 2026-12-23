@@ -183,6 +183,12 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
         await deps.flagStaff(conversationId,composed.reviewBlock);
         return {status:'skipped',reason:'review_blocked'};
       }
+      // Owner fix 23 Dec: if the previous outbound offered photos and the customer confirms (Yes / Send / OK),
+      // the short confirmation has no photo keyword, so planPhotos() returned null and no photos went out.
+      // Recover the missing plan from the identified current vehicle and send the exact photos in this turn.
+      if (!composed.photoPlan && composed.vehicleId && recentOut.some((x:any)=> /\b(?:photo|photos|picture|pictures|image|images|pic|pics)\b/i.test(String(x||''))) && String(words||'').trim().split(/\s+/).length <= 12 && !/\b(?:no|not now|do not|don't|stop)\b/i.test(String(words||''))) {
+        try { const wp = await import('../whatsapp-photos'); const pp = await wp.planPhotos('send photos', conversationId); if (pp?.status === 'sending') composed.photoPlan = pp; } catch {}
+      }
       if(opts.queued && await deps.hasNewerCustomerMessage(conversationId,lastId)) return {status:'skipped',reason:'superseded'};
       // More messages arrived while composing: answer them together in the next round.
       if (round < 2 && await deps.hasNewerCustomerMessage(conversationId, lastId)) continue;

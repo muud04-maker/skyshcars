@@ -279,13 +279,14 @@ export async function getNewArrivals(limit = ARRIVAL_LIMIT, days = ARRIVAL_DAYS)
   } catch (e) { console.error('GET_NEW_ARRIVALS_ERROR', e); return []; }
 }
 
-export async function getVehicleFilterOptions(category = 'car') {
+export async function getVehicleFilterOptions(category?: string) {
+  const filterCategory = category && category !== 'all' ? category : undefined;
   if (!dbConfigured()) {
     const list = combinedFallbackInventory().filter((v: any) =>
-      v.category === category &&
+      (!filterCategory || v.category === filterCategory) &&
       ['available', 'reserved', 'pending_verification'].includes(String(v.status || 'available')) &&
       !(['whatsapp_group', 'telegram'].includes(String(v.source || '')) && String(v.status || '') === 'pending_verification') &&
-      !(category === 'motorcycle' && (!String(v.brand || '').trim() || !String(v.model || '').trim()))
+      !(filterCategory === 'motorcycle' && (!String(v.brand || '').trim() || !String(v.model || '').trim()))
     );
     const tally = (values: string[]) => {
       const counts = new Map<string, number>();
@@ -315,13 +316,15 @@ export async function getVehicleFilterOptions(category = 'car') {
   }
   try {
     await ensureCatalogueReady();
-    const base = `status IN ('available','reserved','pending_verification') AND NOT (COALESCE(source,'') IN ('whatsapp_group','telegram') AND status='pending_verification') AND category=?`;
-    const brands = await rows<any>(`SELECT brand,COUNT(*) count FROM vehicles WHERE ${base} AND TRIM(COALESCE(brand,''))<>'' GROUP BY brand ORDER BY brand`, [category]);
-    const fuels = await rows<any>(`SELECT LOWER(fuel_type) fuel,COUNT(*) count FROM vehicles WHERE ${base} AND TRIM(COALESCE(fuel_type,''))<>'' GROUP BY LOWER(fuel_type) ORDER BY fuel`, [category]);
-    const bodies = await rows<any>(`SELECT LOWER(JSON_UNQUOTE(JSON_EXTRACT(specs,'$.body_type'))) body,COUNT(*) count FROM vehicles WHERE ${base} AND JSON_EXTRACT(specs,'$.body_type') IS NOT NULL GROUP BY body ORDER BY body`, [category]);
-    const transmissions = await rows<any>(`SELECT LOWER(TRIM(transmission)) transmission,COUNT(*) count FROM vehicles WHERE ${base} AND TRIM(COALESCE(transmission,''))<>'' GROUP BY LOWER(TRIM(transmission)) ORDER BY transmission`, [category]);
-    const engines = await rows<any>(`SELECT LOWER(TRIM(engine)) engine,COUNT(*) count FROM vehicles WHERE ${base} AND TRIM(COALESCE(engine,''))<>'' GROUP BY LOWER(TRIM(engine)) ORDER BY engine`, [category]);
-    const range: any = await one(`SELECT MIN(price_usd) minPrice,MAX(price_usd) maxPrice,MIN(model_year) minYear,MAX(model_year) maxYear,MIN(mileage_km) minMileage,MAX(mileage_km) maxMileage FROM vehicles WHERE ${base}`, [category]);
+    const catSql = filterCategory ? ' AND category=?' : '';
+    const base = `status IN ('available','reserved','pending_verification') AND NOT (COALESCE(source,'') IN ('whatsapp_group','telegram') AND status='pending_verification')${catSql}`;
+    const ca = filterCategory ? [filterCategory] : [];
+    const brands = await rows<any>(`SELECT brand,COUNT(*) count FROM vehicles WHERE ${base} AND TRIM(COALESCE(brand,''))<>'' GROUP BY brand ORDER BY brand`, ca);
+    const fuels = await rows<any>(`SELECT LOWER(fuel_type) fuel,COUNT(*) count FROM vehicles WHERE ${base} AND TRIM(COALESCE(fuel_type,''))<>'' GROUP BY LOWER(fuel_type) ORDER BY fuel`, ca);
+    const bodies = await rows<any>(`SELECT LOWER(JSON_UNQUOTE(JSON_EXTRACT(specs,'$.body_type'))) body,COUNT(*) count FROM vehicles WHERE ${base} AND JSON_EXTRACT(specs,'$.body_type') IS NOT NULL GROUP BY body ORDER BY body`, ca);
+    const transmissions = await rows<any>(`SELECT LOWER(TRIM(transmission)) transmission,COUNT(*) count FROM vehicles WHERE ${base} AND TRIM(COALESCE(transmission,''))<>'' GROUP BY LOWER(TRIM(transmission)) ORDER BY transmission`, ca);
+    const engines = await rows<any>(`SELECT LOWER(TRIM(engine)) engine,COUNT(*) count FROM vehicles WHERE ${base} AND TRIM(COALESCE(engine,''))<>'' GROUP BY LOWER(TRIM(engine)) ORDER BY engine`, ca);
+    const range: any = await one(`SELECT MIN(price_usd) minPrice,MAX(price_usd) maxPrice,MIN(model_year) minYear,MAX(model_year) maxYear,MIN(mileage_km) minMileage,MAX(mileage_km) maxMileage FROM vehicles WHERE ${base}`, ca);
     return { brands, fuels, bodyTypes: bodies, transmissions, engines, ...range };
   } catch (e) { console.error('FILTER_OPTIONS', e); return { brands: [], fuels: [], bodyTypes: [] }; }
 }

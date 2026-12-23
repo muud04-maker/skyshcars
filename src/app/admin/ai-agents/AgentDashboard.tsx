@@ -399,9 +399,10 @@ export default function AgentDashboard({ view }: { view: Role }) {
       </section>
 
       <section className="agentPanel">
-        <h2>Analysis reports &amp; history ({runs.length})</h2>
+        <h2>Analysis reports &amp; priority summary ({runs.length})</h2>
+        <p className="agentMuted">Reports are collapsed by default — expand only the priority/report you need. The summary line shows agent, status and time; full reasoning stays hidden until you click. Newest reports appear first.</p>
         {runs.length
-          ? runs.map((run: any, index: number) => <details className="agentReport" key={run.id} open={index === 0}>
+          ? runs.map((run: any) => <details className="agentReport" key={run.id}>
               <summary><b>{roleName(run.agent)}</b> - {run.status} - {stamp(run.created_at)} - Report #{run.id}</summary>
               <p>{run.report || 'Analysis running or no report recorded.'}</p>
             </details>)
