@@ -144,6 +144,26 @@ export async function sendWhatsApp(to: string, body: string) {
   });
 }
 
+
+/** Sends an actual PDF document to one individual on WhatsApp using Meta media upload. */
+export async function sendWhatsAppDocument(to: string, bytes: Uint8Array, filename: string, caption?: string) {
+  assertIndividual(to);
+  return withMetaCredentials(async (token, phoneId) => {
+    const fd = new FormData();
+    fd.append('messaging_product', 'whatsapp');
+    fd.append('type', 'application/pdf');
+    fd.append('file', new Blob([Buffer.from(bytes)], { type: 'application/pdf' }), filename);
+    const up = await fetch(`${GRAPH}/${phoneId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd, signal: AbortSignal.timeout(20000) });
+    const uj: any = await up.json().catch(() => ({}));
+    if (!up.ok || !uj.id) throw new Error('WhatsApp document upload failed: ' + String(uj?.error?.message || up.status));
+    const r = await axios.post(`${GRAPH}/${phoneId}/messages`,
+      { messaging_product: 'whatsapp', recipient_type: 'individual', to, type: 'document', document: { id: uj.id, filename: filename.slice(0, 100), ...(caption ? { caption: caption.slice(0, 1024) } : {}) } },
+      { headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, timeout: 20000 });
+    if(!r.data?.messages?.[0]?.id) throw new Error('Missing WhatsApp acknowledgement');
+    return r.data.messages[0].id;
+  });
+}
+
 export async function sendWhatsAppImage(to: string, imageUrl: string, caption?: string) {
   assertIndividual(to);
   return withMetaCredentials(async (token, phoneId) => {

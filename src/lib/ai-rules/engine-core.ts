@@ -325,9 +325,9 @@ export async function runEngine(deps: EngineDeps, conversationId: number, opts: 
         await deps.finishSend?.(conversationId,lastId,'accepted',extId);
         await deps.markAnswered(conversationId, lastId);
         if(composed.needsStaff) await deps.holdForStaff(conversationId).catch(()=>{});
-        await deps.afterAccepted?.(conversationId,lastId,composed,text).catch(()=>{});
         await deps.storeOutbound(conversationId, text, { externalId: extId, model: composed.model || null });
         await deps.event(conversationId, lastExt, 'reply', 'ok', { trigger: opts.trigger, reason: decision.reason, merged: burst.length, welcome, vehicle_id: composed.vehicleId || null });
+        await deps.afterAccepted?.(conversationId,lastId,composed,text).catch(()=>{});
         if (composed.photoPlan) await deps.sendPhotos(conv, conversationId, composed.photoPlan).catch(async()=>{
           await deps.flagStaff(conversationId,'Text sent. Photo delivery needs review.');
         });

@@ -1,0 +1,102 @@
+import { randomBytes } from 'node:crypto';
+import { db, one } from './db';
+import { buildQuotationPdf } from './quotation-document';
+import { getBusinessPolicy, paymentPolicyAnswer } from './business-policy';
+import { sendWhatsAppDocument } from './meta';
+import { outbound } from './conversations';
+import { agentEvent } from './agent-events';
+import { SITE_URL } from './site';
+import type { ComposeOut } from './ai-rules/engine-core';
+
+let schemaReady: Promise<void> | null = null;
+export function ensureQuotationSchema() {
+  return (schemaReady ??= (async () => {
+    await db().execute(`CREATE TABLE IF NOT EXISTS quotation_documents (
+      id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      conversation_id BIGINT UNSIGNED NOT NULL,
+      customer_id BIGINT UNSIGNED NULL,
+      vehicle_id BIGINT UNSIGNED NOT NULL,
+      inbound_id BIGINT UNSIGNED NOT NULL,
+      quote_ref VARCHAR(64) NOT NULL UNIQUE,
+      customer_name VARCHAR(191) NULL,
+      phone VARCHAR(64) NULL,
+      destination VARCHAR(191) NULL,
+      payment_text TEXT NULL,
+      price_usd DECIMAL(12,2) NULL,
+      shipping_min DECIMAL(12,2) NULL,
+      shipping_max DECIMAL(12,2) NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'pending',
+      meta_message_id VARCHAR(191) NULL,
+      error_text TEXT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_quote_conv_inbound_vehicle (conversation_id,inbound_id,vehicle_id),
+      INDEX ix_quote_status (status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`).catch(() => null);
+  })().catch(e => { schemaReady = null; throw e; }));
+}
+const plain = (v: any) => {
+  if (v == null) return '';
+  if (typeof v === 'string') return v.trim();
+  if (Array.isArray(v)) return v.map(plain).filter(Boolean).join(', ');
+  if (typeof v === 'object') return Object.values(v).map(plain).filter(Boolean).join(', ');
+  return String(v);
+};
+function day(d: Date) { return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+
+/**
+ * Supervisor-approved automatic quotation dispatch.
+ * Fires only after a successful Sales reply when the thread has: customer name + phone +
+ * destination + an available exact vehicle with a positive verified USD price. Payment terms
+ * come from the approved current business policy. Never fires for staff-review drafts.
+ */
+export async function maybeSendQuotationAfterReply(conversationId: number, inboundId: number, d: ComposeOut) {
+  let insertedId = 0;
+  try {
+    if (d?.needsStaff || d?.reviewBlock) return { sent: false, reason: 'not-approved-for-auto-send' };
+    await ensureQuotationSchema();
+    const info: any = await one(`SELECT c.id,c.channel,c.external_user_id,c.customer_id,cu.full_name,cu.phone,s.slots,s.current_vehicle_id
+      FROM conversations c JOIN customers cu ON cu.id=c.customer_id LEFT JOIN conversation_state s ON s.conversation_id=c.id
+      WHERE c.id=? LIMIT 1`, [conversationId]).catch(() => null);
+    if (!info || info.channel !== 'whatsapp') return { sent: false, reason: 'not-whatsapp' };
+    const slots = typeof info.slots === 'string' ? JSON.parse(info.slots || '{}') : (info.slots || {});
+    const name = plain(info.full_name);
+    const phone = plain(info.phone || info.external_user_id);
+    let destination = plain(slots.destination || slots.destination_country || slots.destination_port);
+    if (!destination) {
+      try { const f:any = await one("SELECT fact_value FROM customer_facts WHERE customer_id=? AND active=1 AND fact_key IN ('destination_country','destination_port') ORDER BY id DESC LIMIT 1",[info.customer_id]); destination = plain(f?.fact_value); } catch {}
+    }
+    const vehicleId = Number(d?.vehicleId || info.current_vehicle_id || 0);
+    if (!name || !phone || !destination || !vehicleId) return { sent: false, reason: 'missing-required-quote-fields' };
+    const v: any = await one("SELECT id,stock_no,model_year,brand,model,engine,color,category,price_usd,status FROM vehicles WHERE id=? AND status='available' LIMIT 1", [vehicleId]);
+    if (!v || !(Number(v.price_usd) > 0)) return { sent: false, reason: 'vehicle-not-available-or-unpriced' };
+    const previous: any = await one('SELECT id FROM quotation_documents WHERE conversation_id=? AND inbound_id=? AND vehicle_id=? LIMIT 1', [conversationId, inboundId, vehicleId]);
+    if (previous) return { sent: false, reason: 'quote-already-recorded-for-this-turn' };
+    const policy = await getBusinessPolicy();
+    const isMoto = String(v.category || '').toLowerCase() === 'motorcycle';
+    const shipMin = isMoto ? policy.shipping.motorcycle_min : policy.shipping.car_min;
+    const shipMax = isMoto ? policy.shipping.motorcycle_max : policy.shipping.car_max;
+    const now = new Date(); const until = new Date(now.getTime() + 7 * 86400000);
+    const ref = 'SC-Q-' + now.toISOString().slice(0, 10).replace(/-/g, '') + '-' + String(conversationId).padStart(4, '0') + '-' + randomBytes(2).toString('hex').toUpperCase();
+    const payment = paymentPolicyAnswer(policy);
+    const [ins]: any = await db().execute(`INSERT INTO quotation_documents
+      (conversation_id,customer_id,vehicle_id,inbound_id,quote_ref,customer_name,phone,destination,payment_text,price_usd,shipping_min,shipping_max,status)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending')`,
+      [conversationId, info.customer_id || null, vehicleId, inboundId, ref, name, phone, destination, payment, Number(v.price_usd), shipMin, shipMax]);
+    insertedId = Number(ins.insertId || 0);
+    let photoUrl: string | null = null;
+    try { const ex:any = await import('./exact-photos'); const ph = await ex.whatsappPhotosForVehicle(vehicleId, 1); if (ph?.[0]?.url) photoUrl = new URL(String(ph[0].url), SITE_URL).toString(); } catch {}
+    const bytes = await buildQuotationPdf({quoteRef:ref, issued:day(now), validUntil:day(until), customerName:name, phone, destination, payment, price:Number(v.price_usd), shippingMin:shipMin, shippingMax:shipMax, vehicle:{...v,url:SITE_URL+'/vehicles/'+v.id}, photoUrl});
+    const filename = 'Sky_Cars_Quotation_'+ref+'.pdf';
+    const caption = 'Your Sky Cars quotation '+ref+' for '+(v.model_year||'')+' '+(v.brand||'')+' '+(v.model||'')+' (Stock '+(v.stock_no||v.id)+'): '+Number(v.price_usd).toLocaleString('en-US')+' USD. Valid 7 days. Reply here to confirm your delivery details.';
+    const metaId = await sendWhatsAppDocument(String(info.external_user_id || phone), bytes, filename, caption);
+    await db().execute('UPDATE quotation_documents SET status=\'sent\',meta_message_id=? WHERE id=?', [metaId, insertedId]).catch(() => null);
+    await outbound(conversationId, 'ai', 'Quotation PDF sent: '+filename+' ('+ref+')', 'supervisor-quotation', { type: 'document', externalId: metaId, status: 'sent' }).catch(() => null);
+    await agentEvent(conversationId, null, 'quotation_pdf_sent', 'ok', {quote_ref:ref,vehicle_id:vehicleId,price:Number(v.price_usd),destination,meta_message_id:metaId,approved_by:'supervisor-quotation'}).catch(() => null);
+    return { sent: true, quoteRef: ref, metaId };
+  } catch (e: any) {
+    const msg = String(e?.response?.data?.error?.message || e?.message || e).slice(0, 500);
+    try { if (insertedId) await db().execute("UPDATE quotation_documents SET status='failed',error_text=? WHERE id=?", [msg, insertedId]); await agentEvent(conversationId, null, 'quotation_pdf_failed', 'failed', { error: msg }); } catch {}
+    return { sent: false, reason: msg };
+  }
+}
