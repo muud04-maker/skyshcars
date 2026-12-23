@@ -30,7 +30,7 @@ export async function buildQuotationPdf(input: QuotationPdfInput):Promise<Uint8A
   page.drawText(input.quoteRef,{x:W-145,y:H-54,size:8,font,color:rgb(.86,.89,.92)});
   let y=H-110;
   page.drawText(input.vehicle.category==='motorcycle'?'MOTORCYCLE EXPORT QUOTATION':'VEHICLE EXPORT QUOTATION',{x:42,y,size:22,font:bold,color:NAVY}); y-=16;
-  page.drawText('Prepared to help you confirm the unit, delivery route and next step.',{x:42,y,size:9,font,color:MUTED}); y-=21;
+  page.drawText(A('Prepared for '+input.customerName+'  |  Phone '+input.phone),{x:42,y,size:9,font,color:MUTED}); y-=21;
   page.drawRectangle({x:42,y:y-45,width:W-84,height:48,color:LIGHT});
   labelValue(page,'QUOTE REFERENCE',input.quoteRef,56,y-14,font,bold); labelValue(page,'ISSUED',input.issued,182,y-14,font,bold); labelValue(page,'VALID UNTIL',input.validUntil,307,y-14,font,bold); labelValue(page,'PREPARED FOR',input.customerName,432,y-14,font,bold); y-=66;
   y=heading('YOUR VEHICLE',page,y-4,bold)-3;
