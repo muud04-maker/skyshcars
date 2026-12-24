@@ -243,8 +243,11 @@ export async function reviewedReply(i:ComposeIn,early:boolean,generation?:string
     }
     if(audit.issues.length) d.reviewBlock='Unresolved sales check: '+audit.issues.join(', ');
     if(d.reviewBlock && await validTurn(id,last,generation)){
+      // Keep the review as a staff flag, but do not pause Sales or suppress the reply.
       await markSupervisorWaitingForStaff(id,d.reviewBlock);
-      await agentEvent(id,null,'draft_blocked','needs_staff',{last,issues:audit.issues});
+      await agentEvent(id,null,'draft_review_flagged','needs_staff',{last,issues:audit.issues,soft:true});
+      d.needsStaff=null;
+      d.reviewBlock=undefined;
     }
   }
   await agentEvent(id,null,early?'draft_prepared':'draft_checked',d.reviewBlock?'needs_staff':'ok',{last,reused:!!reusable,work:reusable?saved.work_result:workResult,supervisor:reusable?saved.supervisor_result:supervisorResult,issues:audit.issues,text:String(d.text||'').slice(0,2000),confidence:assessment?.confidence??null,block:d.reviewBlock||null});

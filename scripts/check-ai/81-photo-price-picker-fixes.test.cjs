@@ -41,3 +41,13 @@ test('vehicle picker can sort vehicles by time or price and still filters car vs
   assert.match(src, /Newest listed/);
   assert.match(src, /kind !== 'all' && String\(v\.category \|\| ''\) !== kind/);
 });
+
+
+test('supervisor review warnings are non-blocking staff flags, not 30-day administrative holds', () => {
+  const state = read('src/lib/conversation-state.ts');
+  const oversight = read('src/lib/turn-oversight.ts');
+  assert.doesNotMatch(state, /paused_by='supervisor_wait', ai_paused_until=DATE_ADD/);
+  assert.match(state, /review_flagged_soft/);
+  assert.match(oversight, /d\.reviewBlock=undefined/);
+  assert.match(oversight, /draft_review_flagged/);
+});
