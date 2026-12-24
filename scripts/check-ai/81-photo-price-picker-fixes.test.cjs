@@ -27,6 +27,9 @@ test('bare numeric answers update the USD budget slot and known years do not', (
   assert.match(src, /const bare = t\.trim\(\)\.match/);
   assert.match(src, /n >= 500 && !\(n >= 1900 && n <= 2100\)/);
   assert.match(src, /out\.budget_usd = n/);
+  const compose = read('src/lib/sales-compose.ts');
+  assert.match(compose, /Persist numeric budget\/slot answers here too/);
+  assert.match(compose, /extractSlots\(text, \{\}, st\.slots \|\| \{\}\)/);
 });
 
 test('vehicle picker can sort vehicles by time or price and still filters car vs motorcycle', () => {

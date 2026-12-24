@@ -140,6 +140,16 @@ export function referralNote(i: ComposeIn) {
 export async function composeReply(i: ComposeIn & { dryRun?: boolean }): Promise<ComposeOut> {
   const hasMedia = (i.burst || []).some(b => ['image', 'audio', 'video', 'document'].includes(String(b.message_type)));
   const text = i.words || 'The customer sent a photo/voice note/document without words. Reply briefly and ask what they are looking for.';
+
+ // Persist numeric budget/slot answers here too: the inventory-intent branch returns before buildFacts.
+ try {
+   if (i.conversationId) {
+     const { extractSlots } = await import('./ai-rules/slots');
+     const st = await getState(i.conversationId);
+     const nextSlots = extractSlots(text, {}, st.slots || {});
+     if (JSON.stringify(nextSlots) !== JSON.stringify(st.slots || {})) await saveSlots(i.conversationId, nextSlots as any);
+   }
+ } catch {}
   // Currency/exchange-rate questions must reach the LLM with live FX context, not the vehicle-clarification branch.
   /*
     Sky Cars business policy (brief sections 2-4): team voice, short replies, answer-first, the official
