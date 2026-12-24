@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import type { LucideIcon } from 'lucide-react';
+import AdminScrollEnhancer from './AdminScrollEnhancer';
 import {
   Activity, BadgeDollarSign, BookOpenCheck, BrainCircuit, CarFront, Code2, ContactRound,
   DatabaseBackup, ExternalLink, FileText, FlaskConical, FolderOpen, Globe2, History,
@@ -174,6 +175,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         <a href="/">Website <ExternalLink size={13}/></a>
       </div>
       {children}
+      <AdminScrollEnhancer />
     </div>
     {mobileOpen ? <button type="button" className="adminBackdrop" onClick={() => setMobileOpen(false)} aria-label="Close admin navigation"/> : null}
   </div>;
