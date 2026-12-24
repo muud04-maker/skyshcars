@@ -28,6 +28,23 @@ export function vehicleMatches(v: any, needle: string) {
 
 type Kind = 'all' | 'car' | 'motorcycle';
 
+/** Vehicle-picker order controls. Newest listing first by default; price and last update also selectable. */
+export type VehicleSort = 'newest' | 'price_asc' | 'price_desc' | 'updated' | 'oldest';
+export function sortVehiclePicker(list: any[], sort: VehicleSort): any[] {
+  const when=(v:any,key:string)=>{const n=Date.parse(String(v?.[key]||'').replace(' ','T'));return Number.isFinite(n)?n:0;};
+  const price=(v:any)=>Number(v?.price_usd)>0?Number(v.price_usd):null;
+  return list.slice().sort((a,b)=>{
+    if(sort==='price_asc'||sort==='price_desc'){
+      const av=price(a),bv=price(b);
+      if(av===null&&bv===null)return 0; if(av===null)return 1; if(bv===null)return -1;
+      return sort==='price_asc'?av-bv:bv-av;
+    }
+    const key=sort==='updated'?'updated_at':'created_at';
+    const d=when(b,key)-when(a,key); if(d)return sort==='oldest'?-d:sort==='newest'?d:d;
+    return sort==='oldest'?Number(a.id||0)-Number(b.id||0):Number(b.id||0)-Number(a.id||0);
+  });
+}
+
 export function VehiclePicker(props: {
   open: boolean; vehicles: any[]; loading?: boolean; placeholder: string; busy?: boolean;
   currentId?: number | null;
@@ -35,16 +52,17 @@ export function VehiclePicker(props: {
 }) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState<Kind>('all');
+  const [sort, setSort] = useState<VehicleSort>('newest');
   const [onlyAvailable, setOnlyAvailable] = useState(true);
   const [limit, setLimit] = useState(30);
   const box = useRef<HTMLInputElement | null>(null);
   useEffect(() => { if (props.open) setTimeout(() => box.current?.focus(), 30); }, [props.open]);
-  useEffect(() => { setLimit(30); }, [q, kind, onlyAvailable]);
-  const list = useMemo(() => props.vehicles.filter((v) => {
+  useEffect(() => { setLimit(30); }, [q, kind, onlyAvailable, sort]);
+  const list = useMemo(() => sortVehiclePicker(props.vehicles.filter((v) => {
     if (onlyAvailable && String(v.status || '') !== 'available') return false;
     if (kind !== 'all' && String(v.category || '') !== kind) return false;
     return !q.trim() || vehicleMatches(v, q.trim());
-  }), [props.vehicles, q, kind, onlyAvailable]);
+  }), sort), [props.vehicles, q, kind, onlyAvailable, sort]);
   if (!props.open) return null;
   return <div className="vpOverlay" role="dialog" aria-label="Send a vehicle" onKeyDown={(e) => { if (e.key === 'Escape') props.onClose(); }}>
     <div className="vpPanel">
@@ -55,6 +73,7 @@ export function VehiclePicker(props: {
       <div className="vpFilters">
         {(['all', 'car', 'motorcycle'] as Kind[]).map((k) => <button key={k} type="button" className={'vpChip' + (kind === k ? ' on' : '')} onClick={() => setKind(k)}>{k === 'all' ? 'All' : k === 'car' ? 'Cars' : 'Motorcycles'}</button>)}
         <label className="vpCheck"><input type="checkbox" checked={onlyAvailable} onChange={(e) => setOnlyAvailable(e.target.checked)} /> Available only</label>
+        <label className="vpCheck">Sort <select aria-label="Sort vehicles" value={sort} onChange={(e) => setSort(e.target.value as VehicleSort)}><option value="newest">Newest listed</option><option value="oldest">Oldest listed</option><option value="updated">Recently updated</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option></select></label>
         <span className="muted">{props.loading ? 'Loading...' : `${list.length} found`}</span>
       </div>
       <div className="vpList">

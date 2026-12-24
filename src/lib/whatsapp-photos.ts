@@ -62,15 +62,17 @@ export async function planPhotosForVehicles(conversationId: number, vehicles: an
 }
 
 /** Sends the planned exact photos. If Meta rejects them all, sends one honest correction instead of silence. */
-export async function sendPlannedPhotos(to: string, conversationId: number, plan: PhotoPlan | null) {
+export async function sendPlannedPhotos(to: string, conversationId: number, plan: PhotoPlan | null, opts: { manual?: boolean } = {}) {
   if (!plan || plan.status !== 'sending' || !plan.images.length) return { sent: 0 };
   let sent = 0;
   // Each photo is tried on its own: one bad image must not stop the others.
   for (let i = 0; i < plan.images.length; i++) {
     try {
-      const active=await one<any>(`SELECT c.mode,s.paused_by,s.ai_paused_until>NOW() paused FROM conversations c
-        JOIN conversation_state s ON s.conversation_id=c.id WHERE c.id=?`,[conversationId]);
-      if(!active || !['ai','both'].includes(active.mode) || active.paused_by==='supervisor_wait'||(active.paused && ['admin','staff'].includes(active.paused_by))) return {sent};
+      if (!opts.manual) {
+        const active=await one<any>(`SELECT c.mode,s.paused_by,s.ai_paused_until>NOW() paused FROM conversations c
+          JOIN conversation_state s ON s.conversation_id=c.id WHERE c.id=?`,[conversationId]);
+        if(!active || !['ai','both'].includes(active.mode) || active.paused_by==='supervisor_wait'||(active.paused && ['admin','staff'].includes(active.paused_by))) return {sent};
+      }
       const caption = sent === 0 ? String(plan.caption || '') : `${plan.title || 'Vehicle'} | photo ${i + 1}`;
       const metaId = await sendWhatsAppImage(to, plan.images[i], caption);
       // Persist what was really sent: one row per image, with our own media URL (never a supplier URL).
@@ -101,7 +103,7 @@ export async function sendPlannedPhotos(to: string, conversationId: number, plan
   }
   // Other units of the same model (e.g. 2016 and 2018 MT-09), each with its own caption and marker.
   for (const extra of (plan.more || []).slice(0, 1)) {
-    const r = await sendPlannedPhotos(to, conversationId, { ...extra, more: undefined });
+    const r = await sendPlannedPhotos(to, conversationId, { ...extra, more: undefined }, opts);
     sent += r.sent;
   }
   return { sent };

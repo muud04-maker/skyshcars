@@ -28,7 +28,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!images.length) return NextResponse.json({ error: 'This vehicle has no exact approved photos yet - nothing was sent.' }, { status: 400 });
   const title = [v.model_year, v.brand, v.model, v.trim_name].filter(Boolean).join(' ');
   const caption = `${title}${v.stock_no ? `  |  ${v.stock_no}` : ''}${v.price_usd ? `  |  $${Number(v.price_usd).toLocaleString()}` : ''}\nExact photos of this unit\n${SITE}/vehicles/${v.id}`;
-  const res = await sendPlannedPhotos(String(c.external_user_id), id, { status: 'sending', vehicleId, stockNo: String(v.stock_no || ''), title, images, caption });
+  const res = await sendPlannedPhotos(String(c.external_user_id), id, { status: 'sending', vehicleId, stockNo: String(v.stock_no || ''), title, images, caption }, { manual: true });
   if (res.sent) await setCurrentCar(id, vehicleId, 'staff');
   await agentEvent(id, null, 'staff_photos', res.sent ? 'ok' : 'failed', { vehicle_id: vehicleId, sent: res.sent });
   return NextResponse.json({ ok: true, sent: res.sent });

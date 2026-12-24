@@ -29,7 +29,9 @@ export function extractSlots(text: unknown, hints: SlotHints = {}, prev: Slots =
   if (!raw.trim()) return out;
   const t = ' ' + raw.toLowerCase() + ' ';
 
-  // Budget: "$5000", "5,000 usd", "10k", "budget 8000". Never a bare year like "2011".
+  // Budget: "$5000", "5,000 usd", "10k", "budget 8000", or a bare answer like "2500" to the budget question.
+  const bare = t.trim().match(/^(?:about|around|approx\.?)?\s*\$?\s*(\d[\d,]{2,})(?:\s*(?:usd|dollars?))?$/i);
+  if (bare) { const n = Number(bare[1].replace(/,/g, '')); if (n >= 500 && !(n >= 1900 && n <= 2100)) out.budget_usd = n; }
   const k = t.match(/\b(\d{1,3})\s*k\b/);
   if (k) out.budget_usd = Number(k[1]) * 1000;
   else {

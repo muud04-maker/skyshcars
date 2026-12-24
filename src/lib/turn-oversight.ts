@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { db,one } from './db';
+import { db,one,rows } from './db';
 import { agentEvent } from './agent-events';
 import { agentPlaybook } from './agent-playbooks';
 import { activeAgentGuidance,customerWorkGuidance,enabled,workPolicy,markGuidanceApplied } from './agent-control';
@@ -131,7 +131,23 @@ export async function reviewedReply(i:ComposeIn,early:boolean,generation?:string
   const target=Number((direct.kind==='one'&&(direct.strongName||direct.reason==='stock_number')&&direct.vehicle?.id)||i.referralVehicle?.id||d.vehicleId||state.current_vehicle_id||0);
   const unit=cars.find(v=>v.id===target);
   const previous=target?await one<any>("SELECT final_offer FROM sales_dispatch WHERE conversation_id=? AND vehicle_id=? AND status='accepted' AND final_offer>0 ORDER BY inbound_id DESC LIMIT 1",[id,target]):null;
-  const check=(candidate:ComposeOut=d)=>inspectTurn(candidate,i.words,cars,target,policy,Number(previous?.final_offer||0),Number((state.slots as any)?.budget_usd||0));
+  let priorFinal=Number(previous?.final_offer||0);
+  // A staff member may authorize the one-time final discount manually. Those messages never pass
+  // through sales_dispatch, so remember an explicit human final price within policy (max $100 off)
+  // for the same exact unit; otherwise AI later gets a false price_mismatch and the chat is held.
+  if(!priorFinal && unit){
+    const staffWords=await rows<any>(`SELECT body FROM messages WHERE conversation_id=? AND sender='human' AND direction='outbound' AND COALESCE(delivery_status,'')<>'failed' ORDER BY id DESC LIMIT 80`,[id]).catch(()=>[]);
+    const mnorm=String(unit.model||'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+    const snorm=String(unit.stock_no||'').toUpperCase();
+    for(const sw of staffWords){
+      const b=String(sw.body||''); const bl=b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+      if((!mnorm||!bl.includes(mnorm))&&(!snorm||!b.toUpperCase().includes(snorm)))continue;
+      const amts=[...b.matchAll(/\$\s*([\d,]+(?:\.\d+)?)/g)].map(x=>Number(x[1].replace(/,/g,'')));
+      const c=amts.find(n=>Number.isFinite(n)&&n>=Number(unit.price_usd)-100&&n<Number(unit.price_usd));
+      if(c){priorFinal=c;break;}
+    }
+  }
+  const check=(candidate:ComposeOut=d)=>inspectTurn(candidate,i.words,cars,target,policy,priorFinal,Number((state.slots as any)?.budget_usd||0));
   let audit=check();
   if(d.needsStaff?.includes('unverified amount')&&!audit.issues.length&&audit.ids.length)d.needsStaff=null;
   let workResult='not_required',supervisorResult='not_required';
