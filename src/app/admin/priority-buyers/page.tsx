@@ -27,6 +27,7 @@ const cleanSignals = (v: any): string[] => {
   if (v && typeof v === 'object') return Object.values(v).map(String);
   return [];
 };
+const BUSINESS_MATCH = "EXISTS (SELECT 1 FROM messages bm JOIN conversations bc ON bc.id=bm.conversation_id WHERE bc.customer_id=q.customer_id AND bm.sender='customer' AND bm.direction='inbound' AND bm.body REGEXP '(become (your|a) agent|your agent|authori[sz]ed agent|we (are|r) (a )?(supplier|manufacturer|exporter)|we (can )?supply|we supply|we export|export cars|auto export|trading company|we offer shipping|good.condition cars in stock|owner.s mouth)')";
 const stageOf = (x: any) => x.band === 'hot' ? 'Purchase commitment' : Number(x.wants_to_buy) === 1 ? 'Vehicle selected' : Number(x.score) >= 30 ? 'Qualified customer' : 'New inquiry';
 
 export default async function Page({ searchParams }: { searchParams: Promise<any> }) {
@@ -36,16 +37,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<any
   const qtext = String(sp.q || '').trim().slice(0, 100);
   const country = String(sp.country || '').trim().slice(0, 80);
   const band = ['hot', 'warm', 'nurture', 'not_buying'].includes(String(sp.band || '')) ? String(sp.band) : '';
+  const contact = ['buyers', 'business', 'all'].includes(String(sp.contact || '')) ? String(sp.contact) : 'buyers';
   const pg = Math.max(1, Number(sp.page) || 1);
   const limit = 50;
   const where: string[] = ['COALESCE(q.do_not_contact,0)=0'];
   const args: any[] = [];
+  if (contact === 'buyers') where.push('NOT ' + BUSINESS_MATCH);
+  if (contact === 'business') where.push(BUSINESS_MATCH);
   if (qtext) { where.push("(cu.full_name LIKE ? OR cu.phone LIKE ? OR q.summary LIKE ? OR q.country LIKE ?)"); const like = '%' + qtext + '%'; args.push(like, like, like, like); }
   if (country) { where.push('q.country = ?'); args.push(country); }
   if (band) { where.push('q.band = ?'); args.push(band); }
   const base = `FROM customer_qualifications q LEFT JOIN customers cu ON cu.id=q.customer_id LEFT JOIN (SELECT customer_id,MAX(CAST(REPLACE(REPLACE(fact_value,',',''),' ','') AS UNSIGNED)) budget_max FROM customer_facts WHERE active=1 AND fact_key='budget_max' GROUP BY customer_id) f ON f.customer_id=q.customer_id`;
   const wsql = where.length ? ' WHERE ' + where.join(' AND ') : '';
   const all = x => rows<any>('SELECT ' + x + ' ' + base + wsql, args).catch(() => []);
+  const bizCount = await rows<any>('SELECT COUNT(*) n ' + base + ' WHERE COALESCE(q.do_not_contact,0)=0 AND ' + BUSINESS_MATCH).then(x => Number(x[0]?.n || 0)).catch(() => 0);
   const [summary, countries, buyers] = await Promise.all([
     all("COUNT(*) total,SUM(q.score>=70) high,SUM(q.score>=50) warm,SUM(q.wants_to_buy=1) wants,SUM(q.last_contact_at>=NOW()-INTERVAL 7 DAY) lastweek,MAX(q.score) maxscore"),
     all("SELECT q.country,COUNT(*) n " + base + " GROUP BY q.country HAVING q.country IS NOT NULL ORDER BY n DESC,q.country LIMIT 60").catch(() => []),
@@ -55,12 +60,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<any
   const total = Number(st.total || 0); const pages = Math.max(1, Math.ceil(total / limit));
   const qlink = (patch: Record<string, string | number | undefined>) => {
     const u = new URLSearchParams();
-    const cur: Record<string, any> = { sort: sortKey, q: qtext, country, band, page: 1, ...patch };
+    const cur: Record<string, any> = { sort: sortKey, q: qtext, country, band, contact: contact === 'buyers' ? '' : contact, page: 1, ...patch };
     for (const [k, v] of Object.entries(cur)) if (v !== undefined && v !== null && v !== '' && !(k === 'page' && Number(v) === 1)) u.set(k, String(v));
     const s = u.toString(); return '/admin/priority-buyers' + (s ? '?' + s : '');
   };
   return <AdminShell><main className="adminPage">
-    <div className="adminPageHead"><div><h1>Priority Buyers</h1><p className="muted">Database-wide buyer ranking from recorded purchasing signals — every eligible customer, not a conversation-window sample. Score explanations and source history are one click away.</p></div></div>
+    <div className="adminPageHead"><div><h1>Priority Buyers</h1><p className="muted">Database-wide buyer ranking from recorded purchasing signals — every eligible customer, not a conversation-window sample. Supplier/agent solicitation wording is excluded from the genuine-buyer view; score explanations and source history are one click away.</p></div></div>
     <div style={{display:'flex',gap:10,flexWrap:'wrap',margin:'12px 0'}}>
       <a href={qlink({ band: '' })}><b>{Number(st.total||0).toLocaleString()}</b><br/>eligible customers</a>
       <a href={qlink({ band: 'hot' })}><b>{Number(st.high||0).toLocaleString()}</b><br/>high priority (70+)</a>
@@ -72,9 +77,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<any
       <label>Search<br/><input name="q" defaultValue={qtext} placeholder="Name, phone, country, summary"/></label>
       <label>Country<br/><select name="country" defaultValue={country}><option value="">All countries</option>{countries.map((c:any)=><option key={c.country} value={c.country}>{c.country} ({c.n})</option>)}</select></label>
       <label>Priority<br/><select name="band" defaultValue={band}><option value="">All priority levels</option><option value="hot">High priority</option><option value="warm">Warm</option><option value="nurture">Nurturing</option><option value="not_buying">Not buying</option></select></label>
+      <label>Contact view<br/><select name="contact" defaultValue={contact}><option value="buyers">Genuine buyer ranking</option><option value="business">Possible business contacts ({bizCount})</option><option value="all">All eligible contacts</option></select></label>
       <label>Sort<br/><select name="sort" defaultValue={sortKey}>{Object.entries(SORTS).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></label>
       <button type="submit">Apply</button>
-      {qtext||country||band||sortKey!=='priority' ? <a href="/admin/priority-buyers">Reset</a> : null}
+      {qtext||country||band||sortKey!=='priority'||contact!=='buyers' ? <a href="/admin/priority-buyers">Reset</a> : null}
       <span className="muted">Serving page {pg} of {pages}; newest activity is the default for chronological views. Customer ID link opens the complete profile.</span>
     </form>
     <div style={{overflowX:'auto',marginTop:12}}>
