@@ -151,8 +151,8 @@ test('24/25. both new pages and their APIs are admin protected', () => {
   for (const f of [LEARNING_ROUTE, LEARNING_ID, 'src/app/api/admin/customer-history/route.ts', 'src/app/api/admin/customer-history/[id]/route.ts']) {
     assert.ok(read(f).includes('adminDenied()'), `${f} is admin-only`);
   }
-  assert.ok(read('src/app/admin/_components/AdminShell.tsx').includes("href: '/admin/ai-learning'"), 'reachable from the admin nav');
-  assert.ok(read('src/app/admin/_components/AdminShell.tsx').includes("href: '/admin/customer-history'"));
+  assert.ok(/href: ['"]\/admin\/ai-training['"]/.test(read('src/app/admin/_components/AdminShell.tsx')), 'training & knowledge is reachable from the admin nav');
+  assert.ok(/href: ['"]\/admin\/customer-history['"]/.test(read('src/app/admin/_components/AdminShell.tsx')));
 });
 
 test('28/29. the previous fixes are still in place (no regression)', () => {

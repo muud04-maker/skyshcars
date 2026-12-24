@@ -199,8 +199,10 @@ export async function saveFacts(
     const key = clean(f.fact_key).slice(0, 60);
     const value = clean(f.fact_value).slice(0, 255);
     if (!FACT_KEYS.includes(key as any) || !value) continue;
-    const existing: any = await one<any>('SELECT id,fact_value,active FROM customer_facts WHERE customer_id=? AND fact_key=? LIMIT 1', [customerId, key]);
+    const existing: any = await one<any>('SELECT id,fact_value,active,source FROM customer_facts WHERE customer_id=? AND fact_key=? LIMIT 1', [customerId, key]);
     if (existing && String(existing.fact_value) === value && Number(existing.active) === 1) continue;
+    // Verified staff/admin corrections outrank an AI/customer-message inference.
+    if (existing && source === 'customer_message' && ['admin', 'staff'].includes(String(existing.source || '')) && Number(existing.active) === 1) continue;
     await db().execute(`INSERT INTO customer_facts(customer_id,fact_key,fact_value,source,source_message_id,confidence,active)
       VALUES(?,?,?,?,?,?,1)
       ON DUPLICATE KEY UPDATE fact_value=VALUES(fact_value), source=VALUES(source), source_message_id=VALUES(source_message_id), confidence=VALUES(confidence), active=1`,

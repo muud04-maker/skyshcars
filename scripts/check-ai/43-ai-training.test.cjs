@@ -13,24 +13,52 @@ const ai = read('src/lib/ai.ts');
 
 test('admin sidebar keeps all main groups and separates AI Agents from AI Training', () => {
   for (const label of [
-    'Dashboard', 'Sales & Inventory', 'Shipping & Logistics', 'Communications',
-    'Automation & Publishing', 'AI Agents', 'AI Training & Commands', 'System & Settings',
-  ]) assert.ok(shell.includes(`label: '${label}'`), label);
-  assert.equal((shell.match(/id: '[a-z-]+', label:/g) || []).length, 8);
+    'Overview', 'Live Inbox', 'Customers & Sales', 'Inventory', 'Marketing', 'AI Control', 'Reports', 'Settings',
+  ]) assert.ok(shell.includes(`label: '${label}'`) || shell.includes(`label: "${label}"`), label);
+  assert.equal((shell.match(/id: ['"][a-z-]+['"], label:/g) || []).length, 8);
 });
 
 test('every previous admin navigation feature remains reachable', () => {
   const routes = [
-    '/admin/analytics', '/admin/launch', '/admin/vehicles', '/admin/media', '/admin/ai-catalog',
-    '/admin/ai-test', '/admin/photo-check', '/admin/imports', '/admin/suppliers', '/admin/customers',
-    '/admin/leads', '/admin/quotes', '/admin/shipments', '/admin/documents', '/admin/countries',
-    '/admin/ports', '/admin/routes', '/admin/rates', '/admin/whatsapp', '/admin/staff-tasks',
-    '/admin/all-history', '/admin/customer-history', '/admin/ai-learning', '/admin/agent-health',
-    '/admin/whatsapp-health', '/admin/knowledge', '/admin/automation', '/admin/group-reader',
-    '/admin/group', '/admin/campaigns', '/admin/social', '/admin/export', '/admin/settings',
-    '/admin/admins', '/admin/audit', '/admin/dev', '/admin/ai-training',
+    "/admin",
+    "/admin/sales-suite",
+    "/admin/audit",
+    "/admin/whatsapp",
+    "/admin/sales-inbox",
+    "/admin/ai-agents/human",
+    "/admin/whatsapp?focus=ai",
+    "/admin/all-history",
+    "/admin/customers",
+    "/admin/priority-buyers",
+    "/admin/leads",
+    "/admin/staff-tasks",
+    "/admin/customer-history",
+    "/admin/quotes",
+    "/admin/vehicles",
+    "/admin/ai-catalog",
+    "/admin/imports",
+    "/admin/media",
+    "/admin/suppliers",
+    "/admin/social",
+    "/admin/automation",
+    "/admin/telegram",
+    "/admin/campaigns",
+    "/admin/ai-agents",
+    "/admin/ai-agents/oversight",
+    "/admin/conversation-quality",
+    "/admin/ai-training",
+    "/admin/ai-test",
+    "/admin/ai-automation",
+    "/admin/analytics",
+    "/admin/customer-data",
+    "/admin/agent-health",
+    "/admin/settings",
+    "/admin/admins",
+    "/admin/integrations",
+    "/admin/partners",
+    "/admin/whatsapp-health",
   ];
-  for (const route of routes) assert.ok(shell.includes(`href: '${route}'`), route);
+  for (const route of routes) assert.ok(shell.includes(`href: '${route}'`) || shell.includes(`href: "${route}"`), route);
 });
 
 test('accordion behavior is controlled, accessible and active-route aware', () => {

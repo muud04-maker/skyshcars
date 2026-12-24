@@ -16,102 +16,89 @@ type NavGroup = { id: string; label: string; icon: LucideIcon; links: NavLink[] 
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, links: [
-      { href: '/admin', label: 'Control Center', icon: LayoutDashboard },
-      { href: '/admin/analytics', label: 'Business Analytics', icon: Activity },
-      { href: '/admin/visitors', label: 'Website Visitors', icon: Globe2 },
-      { href: '/admin/launch', label: 'Launch Readiness', icon: Rocket },
+    id: "overview", label: "Overview", icon: LayoutDashboard, links: [
+      { href: "/admin", label: "Business Overview", icon: LayoutDashboard },
+      { href: "/admin/sales-suite", label: "Action Center", icon: Activity },
+      { href: "/admin/audit", label: "Recent Activity", icon: History },
     ],
   },
   {
-    id: 'sales', label: 'Sales & Inventory', icon: Store, links: [
-      { href: '/admin/vehicles', label: 'Vehicle Management', icon: CarFront },
-      { href: '/admin/vehicles/new', label: 'Add Vehicle', icon: CarFront },
-      { href: '/admin/media', label: 'Vehicle Photos', icon: ImageIcon },
-      { href: '/admin/ai-catalog', label: 'AI Catalog', icon: Tags },
-      { href: '/admin/imports', label: 'Inventory Review', icon: PackageSearch },
-      { href: '/admin/suppliers', label: 'Private Suppliers', icon: Store },
-      { href: '/admin/partners', label: 'Partners & Countries', icon: Globe2 },
-      { href: '/admin/customers', label: 'Customers', icon: Users },
-      { href: '/admin/leads', label: 'Leads', icon: ContactRound },
-      { href: '/admin/quotes', label: 'Quotes', icon: FileText },
+    id: "inbox", label: "Live Inbox", icon: MessagesSquare, links: [
+      { href: "/admin/whatsapp", label: "All Conversations", icon: MessagesSquare },
+      { href: "/admin/sales-inbox", label: "Unread & Unanswered", icon: MessagesSquare },
+      { href: "/admin/ai-agents/human", label: "Human Takeover", icon: Users },
+      { href: "/admin/whatsapp?focus=ai", label: "AI Conversations", icon: BrainCircuit },
+      { href: "/admin/all-history", label: "Archived Conversations", icon: History },
     ],
   },
   {
-    id: 'shipping', label: 'Shipping & Logistics', icon: Ship, links: [
-      { href: '/admin/shipments', label: 'Shipments & Tracking', icon: Ship },
-      { href: '/admin/documents', label: 'Documents', icon: FolderOpen },
-      { href: '/admin/countries', label: 'Countries', icon: Globe2 },
-      { href: '/admin/ports', label: 'Ports', icon: Route },
-      { href: '/admin/routes', label: 'Routes', icon: Route },
-      { href: '/admin/rates', label: 'Rates', icon: BadgeDollarSign },
+    id: "customers", label: "Customers & Sales", icon: Users, links: [
+      { href: "/admin/customers", label: "All Customers", icon: Users },
+      { href: "/admin/priority-buyers", label: "Priority Buyers", icon: ContactRound },
+      { href: "/admin/leads", label: "Sales Pipeline", icon: ListChecks },
+      { href: "/admin/staff-tasks", label: "Follow-ups", icon: ListChecks },
+      { href: "/admin/customer-history", label: "Customer Intelligence", icon: BrainCircuit },
+      { href: "/admin/quotes", label: "Quotations & Tasks", icon: FileText },
     ],
   },
   {
-    id: 'communications', label: 'Communications', icon: MessagesSquare, links: [
-      { href: '/admin/whatsapp', label: 'Inbox / Sales Assistant', icon: MessagesSquare },
-      { href: '/admin/verified-contacts', label: 'Verified Contacts', icon: ShieldCheck },
-      { href: '/admin/staff-tasks', label: 'Staff Tasks', icon: ListChecks },
-      { href: '/admin/all-history', label: 'All History', icon: History },
-      { href: '/admin/customer-history', label: 'Customer History', icon: ContactRound },
-      { href: '/admin/customer-data', label: 'Customer Data & Reports', icon: DatabaseBackup },
-      { href: '/admin/whatsapp-groups', label: 'WhatsApp Groups', icon: MessagesSquare },
-      { href: '/admin/sales-inbox', label: 'Sales WhatsApp Inbox', icon: MessagesSquare },
-      { href: '/admin/whatsapp-health', label: 'WhatsApp Diagnostics', icon: Activity },
+    id: "inventory", label: "Inventory", icon: CarFront, links: [
+      { href: "/admin/vehicles", label: "All Vehicles", icon: CarFront },
+      { href: "/admin/ai-catalog", label: "Available & Sold", icon: Tags },
+      { href: "/admin/imports", label: "Incoming Vehicles", icon: PackageSearch },
+      { href: "/admin/media", label: "Photos & Verification", icon: ImageIcon },
+      { href: "/admin/suppliers", label: "Suppliers & Sources", icon: Store },
     ],
   },
   {
-    id: 'publishing', label: 'Automation & Publishing', icon: Megaphone, links: [
-      { href: '/admin/automation', label: 'Automation Center', icon: Radio },
-      { href: '/admin/ai-automation', label: 'AI Automation', icon: Megaphone },
-      { href: '/admin/campaigns', label: 'Campaigns', icon: Megaphone },
-      { href: '/admin/social', label: 'Social Publishing', icon: Share2 },
-      { href: '/admin/telegram', label: 'Telegram Automation', icon: Send },
-      { href: '/admin/group-reader', label: 'Group Reader', icon: Radio },
-      { href: '/admin/group', label: 'Group Chat & Members', icon: MessagesSquare },
+    id: "marketing", label: "Marketing", icon: Megaphone, links: [
+      { href: "/admin/social", label: "Today's Ads", icon: Share2 },
+      { href: "/admin/automation", label: "Publishing Center", icon: Radio },
+      { href: "/admin/telegram", label: "Automatic Posts", icon: Send },
+      { href: "/admin/campaigns", label: "Campaign Performance", icon: Megaphone },
     ],
   },
   {
-    id: 'ai-agents', label: 'AI Agents', icon: ShieldCheck, links: [
-      { href: '/admin/sales-suite', label: 'Sales suite', icon: ShieldCheck },
-      { href: '/admin/conversation-quality', label: 'Conversation quality', icon: Activity },
-      { href: '/admin/ai-agents/supervisor', label: 'Supervisor AI', icon: ShieldCheck },
-      { href: '/admin/ai-agents/work', label: 'Work Agent AI', icon: BrainCircuit },
-      { href: '/admin/ai-agents/sales', label: 'Sales AI', icon: MessagesSquare },
-      { href: '/admin/ai-agents/human', label: 'Human Agent', icon: Users },
-      { href: '/admin/agent-health', label: 'AI Agent Health', icon: Activity },
+    id: "ai", label: "AI Control", icon: BrainCircuit, links: [
+      { href: "/admin/ai-agents", label: "Agent Management", icon: BrainCircuit },
+      { href: "/admin/ai-agents/oversight", label: "Live Agent Activity", icon: Activity },
+      { href: "/admin/conversation-quality", label: "Quality & Corrections", icon: ShieldCheck },
+      { href: "/admin/ai-training", label: "Training & Knowledge", icon: BookOpenCheck },
+      { href: "/admin/ai-test", label: "AI Testing", icon: FlaskConical },
+      { href: "/admin/ai-automation", label: "Commands & Automation", icon: Radio },
     ],
   },
   {
-    id: 'ai', label: 'AI Training & Commands', icon: BrainCircuit, links: [
-      { href: '/admin/ai-training', label: 'Training & Commands', icon: BrainCircuit },
-      { href: '/admin/ai-learning', label: 'AI Learning', icon: BookOpenCheck },
-      { href: '/admin/knowledge', label: 'Sales Knowledge', icon: BookOpenCheck },
-      { href: '/admin/ai-test', label: 'Test the AI', icon: FlaskConical },
-      { href: '/admin/photo-check', label: 'Photo Check', icon: ImageIcon },
+    id: "reports", label: "Reports", icon: Activity, links: [
+      { href: "/admin/analytics", label: "Business Performance", icon: Activity },
+      { href: "/admin/customer-data", label: "Customer & Market Reports", icon: ContactRound },
+      { href: "/admin/ai-catalog", label: "Vehicle Demand", icon: Tags },
+      { href: "/admin/campaigns", label: "Marketing Reports", icon: Megaphone },
+      { href: "/admin/agent-health", label: "AI & Staff Reports", icon: ShieldCheck },
     ],
   },
   {
-    id: 'system', label: 'System & Settings', icon: ShieldCheck, links: [
-      { href: '/admin/settings', label: 'Settings', icon: ShieldCheck },
-      { href: '/admin/integrations', label: 'Integrations & Credentials', icon: ShieldCheck },
-      { href: '/admin/admins', label: 'Admin Users', icon: UserCog },
-      { href: '/admin/audit', label: 'Audit Logs', icon: ScrollText },
-      { href: '/admin/export', label: 'Backup / Export', icon: DatabaseBackup },
-      { href: '/admin/dev', label: 'Dev Center', icon: Code2 },
+    id: "settings", label: "Settings", icon: ShieldCheck, links: [
+      { href: "/admin/settings", label: "Business & Policies", icon: ShieldCheck },
+      { href: "/admin/admins", label: "Staff & Permissions", icon: UserCog },
+      { href: "/admin/integrations", label: "Integrations", icon: Globe2 },
+      { href: "/admin/partners", label: "Shipping Partners", icon: Store },
+      { href: "/admin/whatsapp-health", label: "System Health", icon: Activity },
+      { href: "/admin/audit", label: "Advanced & Audit", icon: ScrollText },
     ],
   },
 ];
 
 function matchesPath(pathname: string, href: string) {
-  return href === '/admin' ? pathname === '/admin' : pathname === href || pathname.startsWith(`${href}/`);
+  const path = href.split('?')[0];
+  return path === '/admin' ? pathname === '/admin' : pathname === path || pathname.startsWith(`${path}/`);
 }
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname() || '/admin';
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [openGroup, setOpenGroup] = useState('dashboard');
+  const [openGroup, setOpenGroup] = useState('overview');
   const [role, setRole] = useState('');
 
   const activeHref = useMemo(() => {
@@ -119,7 +106,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     return candidates.sort((a, b) => b.href.length - a.href.length)[0]?.href || '';
   }, [pathname]);
   const activeGroup = useMemo(() =>
-    NAV_GROUPS.find((group) => group.links.some((link) => link.href === activeHref))?.id || 'dashboard', [activeHref]);
+    NAV_GROUPS.find((group) => group.links.some((link) => link.href === activeHref))?.id || 'overview', [activeHref]);
 
   useEffect(() => {
     fetch('/api/admin/me', { cache: 'no-store' }).then((response) => response.json())
@@ -170,7 +157,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                   <LinkIcon size={15} aria-hidden="true"/><span>{link.label}</span>
                 </a></li>;
               })}
-              {group.id === 'system' && role === 'owner' ? <li><a href="/lab" target="_blank" rel="noreferrer"><Code2 size={15} aria-hidden="true"/><span>Private Development Lab</span><ExternalLink size={13} aria-hidden="true"/></a></li> : null}
+              {group.id === 'settings' && role === 'owner' ? <li><a href="/lab" target="_blank" rel="noreferrer"><Code2 size={15} aria-hidden="true"/><span>Private Development Lab</span><ExternalLink size={13} aria-hidden="true"/></a></li> : null}
             </ul> : null}
           </div>;
         })}

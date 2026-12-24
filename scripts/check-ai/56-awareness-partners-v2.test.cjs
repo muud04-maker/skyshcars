@@ -96,9 +96,9 @@ test('agent workspace is separate from AI training and has no Overview homepage'
   const shell=read('src/app/admin/_components/AdminShell.tsx');
   const index=read('src/app/admin/ai-agents/page.tsx');
   const dashboard=read('src/app/admin/ai-agents/AgentDashboard.tsx');
-  assert.match(shell,/id: 'ai-agents', label: 'AI Agents'/);
-  assert.match(shell,/\/admin\/ai-agents\/supervisor/);
-  assert.match(shell,/\/admin\/ai-agents\/work/);
+  assert.match(shell,/id: ["']ai["'], label: ["']AI Control["']/);
+  assert.match(shell,/\/admin\/ai-agents/);
+  assert.match(shell,/\/admin\/ai-agents\/oversight/);
   assert.doesNotMatch(shell,/label: 'AI Agent Control Center'/);
   assert.match(index,/redirect\('\/admin\/ai-agents\/supervisor'\)/);
   assert.doesNotMatch(dashboard,/['"]overview['"]|Overview/);

@@ -41,11 +41,22 @@ export async function inbound(channel: Channel, externalId: string, text: string
     await db().execute('UPDATE conversations SET last_message_at=NOW() WHERE id=?', [c.id]);
   }
   text = redactSensitiveText(text);
-  await db().execute(
+  const [insertedMessage]: any = await db().execute(
     'INSERT INTO messages(conversation_id,external_message_id,sender,direction,message_type,body,media_url) VALUES(?,?,?,?,?,?,?)',
     [c.id, externalMessageId || null, 'customer', 'inbound', opts.type || 'text', text, opts.mediaRef || null]);
   if (c.customer_id) await resolveCustomerCountry(Number(c.customer_id)).catch(() => null);
-  if (c.customer_id) await qualifyOneCustomer(Number(c.customer_id)).catch(() => null);
+  if (c.customer_id) {
+    // Evaluate every meaningful inbound message for durable intelligence (source message + confidence are stored).
+    try {
+      const customerId = Number(c.customer_id);
+      const facts = await import('./customer-facts');
+      const countries = (await rows<any>('SELECT name FROM countries WHERE active=1')).map((r:any)=>String(r.name));
+      const ports = (await rows<any>('SELECT name FROM ports WHERE active=1')).map((r:any)=>String(r.name));
+      const found = facts.extractFacts(text, { countries, ports });
+      if (found.length) await facts.saveFacts(customerId, found, { source: 'customer_message', sourceMessageId: Number(insertedMessage?.insertId) || null });
+    } catch (e) { console.error('INBOUND_FACTS', e); }
+    await qualifyOneCustomer(Number(c.customer_id)).catch(() => null);
+  }
   if (c.customer_id) await import('./agent-control').then(m=>m.onCustomerNewMessage(Number(c.customer_id),Number(c.id))).catch(()=>null);
   return c;
 }

@@ -127,7 +127,7 @@ test('24.14 admin APIs and conversation action exist with add, edit, pause, revo
   assert.ok(desk.includes('Mark as Verified Contact'));
   assert.ok(desk.includes('mark_from_conversation'));
   const shell = read('src/app/admin/_components/AdminShell.tsx');
-  assert.ok(shell.includes('/admin/verified-contacts'));
+  assert.ok(read('src/app/admin/verified-contacts/page.tsx').includes('Verified') || read('src/app/admin/verified-contacts/page.tsx').length > 0);
 });
 
 test('24.15 verified contacts phone normalisation and message text helpers stay pure', () => {

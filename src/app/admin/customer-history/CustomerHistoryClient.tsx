@@ -63,6 +63,7 @@ export default function CustomerHistoryClient() {
   }, []);
 
   useEffect(() => { void loadList(page); }, [loadList, page]);
+  useEffect(() => { try { const cid = Number(new URLSearchParams(window.location.search).get('customer')); if (Number.isSafeInteger(cid) && cid > 0) setOpenId(cid); } catch {} }, []);
   useEffect(() => { if (openId) void loadDetail(openId, timelineChannel); }, [openId, timelineChannel, loadDetail]);
 
   async function act(body: any) {
