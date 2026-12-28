@@ -20,8 +20,9 @@ export default function SalesInboxClient() {
   const [newSort, setNewSort] = useState('newest');
   const [followSort, setFollowSort] = useState('longest');
   const [exclusions, setExclusions] = useState<Row[]>([]);
+  const [prepared, setPrepared] = useState<Row[]>([]);
 
-  async function load() { try { const [r, er] = await Promise.all([fetch('/api/admin/conversations/inbox?limit=300', { cache: 'no-store' }), fetch('/api/admin/sales-inbox/exclusions', { cache: 'no-store' })]); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not load conversations'); setRows(j.conversations || []); if (er.ok) { const ej = await er.json(); setExclusions(ej.exclusions || []); } } catch (e: any) { setMsg(String(e?.message || e)); } }
+  async function load() { try { const [r, er, pr] = await Promise.all([fetch('/api/admin/conversations/inbox?limit=300', { cache: 'no-store' }), fetch('/api/admin/sales-inbox/exclusions', { cache: 'no-store' }), fetch('/api/admin/sales-inbox/followup-draft', { cache: 'no-store' })]); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not load conversations'); setRows(j.conversations || []); if (er.ok) { const ej = await er.json(); setExclusions(ej.exclusions || []); } if (pr.ok) { const pj = await pr.json(); setPrepared(pj.drafts || []); } } catch (e: any) { setMsg(String(e?.message || e)); } }
   useEffect(() => {
     void load();
     const u = new URLSearchParams(window.location.search);
@@ -64,7 +65,8 @@ export default function SalesInboxClient() {
   async function restoreExcluded(id: number) {
     try { const r = await fetch('/api/admin/sales-inbox/exclusions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'restore', conversation_id: id }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not restore follow-up'); await load(); setNotice('Follow-up restored.'); } catch (e: any) { setMsg(String(e?.message || e)); }
   }
-  const sel = rows.find((c) => c.id === selId) || null;
+  const sel = rows.find((c) => c.id === selId) || prepared.find((c: any) => Number(c.conversation_id) === Number(selId)) || null;
+  useEffect(() => { if (!selId || draft) return; const p: any = prepared.find((x: any) => Number(x.conversation_id) === Number(selId)); if (p?.draft) setDraft(String(p.draft)); }, [prepared, selId]);
   const msgs = detail?.messages || [];
   const slots = sel?.slots || {};
   const today = rows.filter((c) => String(c.last_message_at || '') > new Date(Date.now() - 86400000).toISOString()).length;
@@ -111,6 +113,15 @@ export default function SalesInboxClient() {
 
     {tab === 'followup' && <>
       <p className="muted">Use this place to send follow-up messages. It reads the full stored customer record and conversation, drafts in the customer&apos;s own language, then sends through the same WhatsApp reply path as the existing inbox.</p>
+      <section className="card" style={{ marginBottom: 12 }}>
+        <h2>Prepared follow-up list — messages ready to send ({prepared.length})</h2>
+        <p className="muted">These drafts are saved and already written in the customer&apos;s language. Click a customer to review the draft, then send or edit it.</p>
+        {prepared.map((p: any) => <div key={p.conversation_id} onClick={() => void pick(Number(p.conversation_id))} style={{ cursor: 'pointer', padding: '6px 0', borderBottom: '1px solid #eee' }}>
+          <b>{p.full_name || p.phone || ('Conversation #' + p.conversation_id)}</b> <small>{p.country || 'unknown'} · {langName(p.language)} · {p.phone || ''}</small>
+          <br /><small>{String(p.draft || '').replace(/\n/g, ' ').slice(0, 260)}</small>
+        </div>)}
+        {!prepared.length && <p>No prepared drafts yet. Use the draft button below to save one.</p>}
+      </section>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(420px, 2fr)', gap: 12, alignItems: 'start' }}>
         <section className="card" style={{ maxHeight: '78vh', overflow: 'auto' }}>
           <h2>Waiting / follow-up candidates</h2>

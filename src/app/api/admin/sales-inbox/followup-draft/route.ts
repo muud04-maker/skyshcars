@@ -1,7 +1,17 @@
 import axios from 'axios';
 import { adminDenied } from '../../../../../lib/admin-guard';
-import { one, rows } from '../../../../../lib/db';
+import { db, one, rows } from '../../../../../lib/db';
 export const dynamic = 'force-dynamic';
+
+export async function GET() {
+  const denied = await adminDenied(); if (denied) return denied;
+  await db().execute(`CREATE TABLE IF NOT EXISTS sales_followup_drafts(conversation_id BIGINT UNSIGNED PRIMARY KEY, draft TEXT NOT NULL, language VARCHAR(16) NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`);
+  const drafts = await rows<any>(`SELECT f.conversation_id, f.draft, f.language, f.updated_at, cu.full_name, cu.phone, cu.country, co.mode, s.slots, s.needs_staff, q.score priority_score, q.label priority_label
+    FROM sales_followup_drafts f JOIN conversations co ON co.id=f.conversation_id LEFT JOIN customers cu ON cu.id=co.customer_id
+    LEFT JOIN conversation_state s ON s.conversation_id=f.conversation_id LEFT JOIN customer_qualifications q ON q.customer_id=co.customer_id
+    ORDER BY f.updated_at DESC LIMIT 200`).catch(() => []);
+  return Response.json({ ok: true, count: drafts.length, drafts });
+}
 
 const LANGS: Record<string, string> = { en: 'English', fr: 'French', ar: 'Arabic', so: 'Somali', sw: 'Swahili', zh: 'Chinese', pt: 'Portuguese', es: 'Spanish' };
 function parseSlots(v: any) { try { return typeof v === 'string' ? JSON.parse(v) : (v || {}); } catch { return {}; } }
@@ -42,5 +52,7 @@ export async function POST(req: Request) {
     } catch (e) { console.error('FOLLOWUP_DRAFT', e); }
   }
   if (!draft) draft = fallback();
+  await db().execute(`CREATE TABLE IF NOT EXISTS sales_followup_drafts(conversation_id BIGINT UNSIGNED PRIMARY KEY, draft TEXT NOT NULL, language VARCHAR(16) NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP)`).catch(() => null);
+  await db().execute(`INSERT INTO sales_followup_drafts(conversation_id,draft,language,updated_at) VALUES(?,?,?,NOW()) ON DUPLICATE KEY UPDATE draft=VALUES(draft),language=VALUES(language),updated_at=NOW()`, [id, String(draft).slice(0, 6000), lang]).catch(() => null);
   return Response.json({ draft, language: lang, language_name: LANGS[lang] || lang });
 }

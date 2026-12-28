@@ -84,7 +84,7 @@ export default function AgentWorkflowPanel({ view, enabled, onChanged }: { view:
     {view !== 'sales' && <div className="agentTableWrap"><table className="agentTable">
       <thead><tr><th>Waiting task</th><th>Source proposal / evidence</th><th>Priority</th><th>Action</th></tr></thead>
       <tbody>{jobs.map((job: any) => <tr key={job.id}>
-        <td><b>#{job.id} {job.title}</b><small>{readable(job.source_agent)} · {stamp(job.created_at)}</small></td>
+        <td><b><a href={'/admin/sales-suite?tab=room&job=' + job.id}>#{job.id} {job.title}</a></b><small>{readable(job.source_agent)} · {stamp(job.created_at)}</small></td>
         <td>{job.sales_report || job.work_report || job.question}<small>{job.sales_directive || job.work_directive || 'No directive yet'}</small></td>
         <td><span className="agentState on">{job.priority}/100</span></td>
         <td><button className="agentButton" disabled={!!busy || !enabled} onClick={() => void run(Number(job.id))}>{view === 'work' ? 'Review & decide' : 'Supervise & decide'}<ChevronRight size={14}/></button></td>
@@ -94,7 +94,7 @@ export default function AgentWorkflowPanel({ view, enabled, onChanged }: { view:
     {view === 'sales' && <div className="agentTableWrap"><table className="agentTable">
       <thead><tr><th>Recent Sales presentation</th><th>Evidence report</th><th>Proposed directive</th><th>Status</th></tr></thead>
       <tbody>{jobs.slice(0, 12).map((job: any) => <tr key={job.id}>
-        <td><b>#{job.id} {job.title}</b><small>{stamp(job.created_at)}</small></td>
+        <td><b><a href={'/admin/sales-suite?tab=room&job=' + job.id}>#{job.id} {job.title}</a></b><small>{stamp(job.created_at)}</small></td>
         <td>{job.sales_report}<small>{job.sales_action ? readable(job.sales_action) : ''}</small></td>
         <td>{job.sales_directive || 'No executable directive'}</td>
         <td><span className={'agentState ' + (job.status === 'completed' ? 'on' : '')}>{readable(job.status)}</span></td>
@@ -103,7 +103,7 @@ export default function AgentWorkflowPanel({ view, enabled, onChanged }: { view:
 
     {view !== 'sales' && recent.length > 0 && <details style={{ marginTop: 14 }}><summary>Recent {view === 'work' ? 'Work' : 'Supervisor'} decisions</summary>
       <div className="agentTableWrap"><table className="agentTable"><thead><tr><th>Task</th><th>Decision</th><th>Report</th></tr></thead>
-        <tbody>{recent.slice(0, 12).map((job: any) => <tr key={job.id}><td>#{job.id} {job.title}</td><td>{readable(job.work_decision || job.supervisor_decision || job.status)}</td><td>{job.work_report || job.supervisor_report || job.human_note || ''}</td></tr>)}</tbody>
+        <tbody>{recent.slice(0, 12).map((job: any) => <tr key={job.id}><td><a href={'/admin/sales-suite?tab=room&job=' + job.id}>#{job.id} {job.title}</a></td><td>{readable(job.work_decision || job.supervisor_decision || job.status)}</td><td>{job.work_report || job.supervisor_report || job.human_note || ''}</td></tr>)}</tbody>
       </table></div></details>}
 
     <div className="agentActions" style={{ marginTop: 14 }}><a className="agentButton secondary" href="/admin/ai-agents/human"><Flag size={15}/> Open Human Agent queue</a></div>

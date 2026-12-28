@@ -33,6 +33,7 @@ const LIST_SELECT = `
   s.pending_ai_reply_at,
   s.pending_attempts, s.pending_last_result, s.pending_last_attempt_at,
   s.current_vehicle_id, s.answered_through_id, s.last_read_message_id, s.slots,
+  s.followup_draft, s.followup_draft_at,
   (SELECT v.stock_no FROM vehicles v WHERE v.id=s.current_vehicle_id) current_stock_no,
   /* Open staff-task flags feed the practical inbox filters (serious buyers, payment, shipping, photos, sourcing, follow-up). */
   EXISTS(SELECT 1 FROM staff_tasks t WHERE t.conversation_id=co.id AND t.status IN ('pending','in_progress') AND t.request_type='serious_buyer') task_serious,

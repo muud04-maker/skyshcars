@@ -34,7 +34,11 @@ export default function AdminScrollEnhancer() {
           bar.hidden = max <= 4;
           left.disabled = wrap.scrollLeft <= 1;
           right.disabled = wrap.scrollLeft >= max - 1;
-          pos.textContent = max ? Math.round((wrap.scrollLeft / max) * 100) + '%' : '100%';
+          // Nothing else mutations the DOM here. Writing the SAME textContent used to fire the
+          // MutationObserver again immediately: enhance -> sync -> text node replaced -> observe -> ...
+          // That froze long-table pages (Leads) with "Page Unresponsive". Only write a real change.
+          const pct = max ? Math.round((wrap.scrollLeft / max) * 100) + '%' : '100%';
+          if (pos.textContent !== pct) pos.textContent = pct;
         };
         (wrap as any)._adminScrollSync = sync;
         left.addEventListener('click', () => wrap.scrollBy({ left: -step(), behavior: 'smooth' }));
@@ -70,11 +74,13 @@ export default function AdminScrollEnhancer() {
       }
     }
     enhance();
-    const mo = new MutationObserver(() => enhance());
+    let frame = 0;
+    const scheduleEnhance = () => { if (!frame) frame = window.requestAnimationFrame(() => { frame = 0; enhance(); }); };
+    const mo = new MutationObserver(scheduleEnhance);
     const root = document.querySelector('.adminPage') || document.body;
     mo.observe(root, { childList: true, subtree: true });
     window.addEventListener('resize', enhance);
-    return () => { mo.disconnect(); window.removeEventListener('resize', enhance); cleanups.forEach((fn) => fn()); document.getElementById('adminPageScrollButtons')?.remove(); };
+    return () => { mo.disconnect(); if (frame) window.cancelAnimationFrame(frame); window.removeEventListener('resize', enhance); cleanups.forEach((fn) => fn()); document.getElementById('adminPageScrollButtons')?.remove(); };
   }, [pathname]);
   return null;
 }
