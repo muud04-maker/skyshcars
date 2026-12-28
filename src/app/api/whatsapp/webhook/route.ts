@@ -15,6 +15,7 @@ import { isPlaceholderBody, mapMessageType, parseStaffEcho } from '../../../../l
 import { isGroupRecipient } from '../../../../lib/intent';
 import { recordHumanShadowLearning } from '../../../../lib/shadow-learning';
 import { getVerifiedContactByPhone, recordVerifiedContactInbound, processDueVerifiedContactBatches } from '../../../../lib/verified-contacts';
+import { recordDrMohamudCommand } from '../../../../lib/owner-commander';
 
 export const dynamic = 'force-dynamic';
 
@@ -201,6 +202,12 @@ async function handle(m: any, contacts: any[], referral?: any) {
         return { queued:false, error:String(e?.message||e).slice(0,200) };
       });
       await agentEvent(c.id,m.id,'verified_contact_inbound','ok',{...(queued||{}),contact_id:verifiedContact.id}).catch(()=>{});
+      // Dr Mohamud is the owner's delegate for sales instructions. His normal adverts are still
+      // inventory; an explicit team instruction is copied to Sales, Work and Supervisor as a
+      // persistent human-administrator command.  Failures never block normal inbound ingestion.
+      await recordDrMohamudCommand({phone: verifiedContact.phone, text: d.storedText, conversationId: Number(c.id), externalMessageId: String(m.id || '')})
+        .then(cmd => agentEvent(c.id, m.id, 'owner_command_intake', cmd.recorded ? 'ok' : 'ignored', cmd).catch(()=>null))
+        .catch(e => console.error('OWNER_COMMAND_INTAKE', String(e?.message || e)));
       if (typeof after === 'function') after(async () => {
         await new Promise((r) => setTimeout(r, 22000));
         await processDueVerifiedContactBatches(3).catch((e:any) => console.error('VERIFIED_CONTACT_FIRST_PROCESS', e));
