@@ -73,6 +73,30 @@ export async function saveAdCampaign(input: any, actor = 'admin') {
   return { ok: true, id: Number(result.insertId) };
 }
 
+/**
+ * A manual ad is often sent by an outside media buyer, so we only have the message the
+ * customer saw. Let an admin paste that message, tick every vehicle it showed and make
+ * the report immediately visible to Sales. No Meta ad id is required for this path.
+ */
+export async function saveReportedAd(input: any, actor = 'admin') {
+  const text = String(input.ad_text || '').trim();
+  if (text.length < 5) throw new Error('Paste the advertisement text or tell us what the customer saw');
+  const ids = Array.from(new Set((Array.isArray(input.vehicle_ids) ? input.vehicle_ids : []).map((x: any) => Number(x)).filter(Boolean))).slice(0, 12);
+  if (!ids.length) throw new Error('Tick at least one vehicle shown in the advertisement');
+  const sourceRef = String(input.source_ref || '').trim().slice(0, 191) || null;
+  const country = String(input.target_country || '').trim().slice(0, 80) || null;
+  const excerpt = text.slice(0, 2500);
+  let saved = 0;
+  for (const id of ids) {
+    await saveAdCampaign({ vehicle_id: id, facebook_ref: sourceRef,
+      notes: 'External ad reported by the team on ' + new Date().toISOString().slice(0, 10) + '. Customer-facing ad: ' + excerpt,
+      ai_instructions: 'CURRENT EXTERNAL ADVERTISEMENT reported by the team. Customer-facing ad text: "' + excerpt + '". Every vehicle ticked when this report was saved appears in the same ad. If a customer refers to this ad, offer only these exact vehicles and their verified current inventory price and availability. Never invent a model, price, discount or shipping cost.',
+      priority: 100, status: 'active', featured: true, target_country: country }, actor);
+    saved++;
+  }
+  return { ok: true, saved, vehicle_ids: ids };
+}
+
 export async function activeAdVehicleForSource(sourceId: unknown) {
   const ref = String(sourceId || '').trim();
   if (!ref) return null;

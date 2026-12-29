@@ -11,6 +11,12 @@ export default function CampaignsClient(){
   const [q,setQ]=useState('');
   const [ad,setAd]=useState<any>({vehicle_id:'',facebook_ref:'',notes:'',ai_instructions:'',priority:0,starts_at:'',ends_at:'',target_country:'',status:'active',featured:false});
   const [message,setMessage]=useState('');
+  const [reportText,setReportText]=useState('');
+  const [reportIds,setReportIds]=useState<string[]>([]);
+  const [reportRef,setReportRef]=useState('');
+  const [reportCountry,setReportCountry]=useState('');
+  const [reportSearch,setReportSearch]=useState('');
+  const [reportMessage,setReportMessage]=useState('');
 
   async function load(){
     const r=await fetch('/api/admin/campaigns',{cache:'no-store'});
@@ -43,9 +49,40 @@ export default function CampaignsClient(){
     const needle=q.trim().toLowerCase();
     return vehicles.filter(v=>!needle||[v.stock_no,v.brand,v.model,v.model_year,v.price_usd].some(x=>String(x||'').toLowerCase().includes(needle))).slice(0,80);
   },[vehicles,q]);
+  const reportChoices=useMemo(()=>{
+    const needle=reportSearch.trim().toLowerCase();
+    return vehicles.filter(v=>!needle||[v.stock_no,v.brand,v.model,v.model_year,v.price_usd].some(x=>String(x||'').toLowerCase().includes(needle))).slice(0,40);
+  },[vehicles,reportSearch]);
+  function toggleReportVehicle(id:string){
+    setReportIds(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
+  }
+  async function saveReportedAd(){
+    setReportMessage('');
+    const r=await fetch('/api/admin/campaigns',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'report_ad',report:{ad_text:reportText,vehicle_ids:reportIds,source_ref:reportRef,target_country:reportCountry}})});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)return setReportMessage(j.error||'Could not save the ad report');
+    setReportMessage('Ad report saved for AI Sales — '+j.saved+' vehicle(s) linked. It is active now.');
+    setReportText('');setReportIds([]);setReportRef('');setReportCountry('');setReportSearch('');
+    await load();
+  }
   const selected=vehicles.find(v=>String(v.id)===String(ad.vehicle_id));
 
   return <div style={{display:'grid',gap:18}}>
+    <section className="card" style={{border:'2px solid #d4a017'}}>
+      <div className="sectionHead"><div><h2>Report an ad customer saw — tell AI Sales</h2><p className="muted">For ads arranged outside this system: paste the exact ad text, message or link a customer reported. Tick every vehicle shown in that ad. AI Sales gets this immediately — no Meta reference is required.</p></div><span className="badge">AI Sales</span></div>
+      <label>What did the customer see?<textarea rows={5} value={reportText} onChange={e=>setReportText(e.target.value)} placeholder="Paste the full advertisement text, caption or message here. Example: SAME PRICE. TWO VERY DIFFERENT RIDES — 2017 JMC Yusheng 350 $5,156 and 2016 Kawasaki Z1000 $5,156." /></label>
+      <div className="formGrid">
+        <label>Find advertised vehicles<input value={reportSearch} onChange={e=>setReportSearch(e.target.value)} placeholder="Stock, brand, model, year or price" /></label>
+        <label>Meta post/ad reference — optional<input value={reportRef} onChange={e=>setReportRef(e.target.value)} placeholder="Not required for manually reported ads" /></label>
+        <label>Target country — optional<input value={reportCountry} onChange={e=>setReportCountry(e.target.value)} placeholder="e.g. Nigeria, Kenya, Zimbabwe" /></label>
+      </div>
+      <p><b>Vehicles shown in the ad</b> <span className="muted">— tick one or more ({reportIds.length} selected)</span></p>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(260px,1fr))',gap:6,maxHeight:220,overflow:'auto',border:'1px solid #ddd',padding:10,borderRadius:8}}>
+        {reportChoices.map(v=><label key={v.id} style={{display:'flex',gap:6,alignItems:'flex-start'}}><input type="checkbox" checked={reportIds.includes(String(v.id))} onChange={()=>toggleReportVehicle(String(v.id))} /><span>{v.stock_no} — {v.model_year||''} {v.brand||''} {v.model||''} — ${Number(v.price_usd||0).toLocaleString()}</span></label>)}
+      </div>
+      <button className="btn" disabled={!reportText.trim()||reportIds.length===0} onClick={saveReportedAd}>Save ad report for AI Sales</button>
+      {reportMessage&&<p><b>{reportMessage}</b></p>}
+    </section>
     <section className="card">
       <div className="sectionHead"><div><h2>Today&apos;s Advertisements</h2><p className="muted"><b>Paid advertising is manual only.</b> These records only give the AI agents context about which vehicles you are advertising. No AI agent can create, activate, pause, retarget or change the budget of any paid Meta campaign. Organic Facebook publication is a separate control on the Social Publishing page.</p><p className="muted">Link every active advertisement to its exact vehicle. Exact Meta referral data and the customer&apos;s own vehicle choice always outrank campaign context.</p></div><span className="badge">{ads.filter(a=>a.status==='active').length} active</span></div>
       <div className="formGrid">
