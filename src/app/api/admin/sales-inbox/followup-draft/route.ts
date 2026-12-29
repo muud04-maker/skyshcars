@@ -13,6 +13,14 @@ export async function GET() {
   return Response.json({ ok: true, count: drafts.length, drafts });
 }
 
+export async function DELETE(req: Request) {
+  const denied = await adminDenied(); if (denied) return denied;
+  const b = await req.json().catch(() => ({})); const id = Number(b.conversation_id || 0);
+  if (!id) return Response.json({ error: 'conversation_id is required' }, { status: 400 });
+  await db().execute('DELETE FROM sales_followup_drafts WHERE conversation_id=?', [id]).catch(() => null);
+  return Response.json({ ok: true, removed: id });
+}
+
 const LANGS: Record<string, string> = { en: 'English', fr: 'French', ar: 'Arabic', so: 'Somali', sw: 'Swahili', zh: 'Chinese', pt: 'Portuguese', es: 'Spanish' };
 function parseSlots(v: any) { try { return typeof v === 'string' ? JSON.parse(v) : (v || {}); } catch { return {}; } }
 

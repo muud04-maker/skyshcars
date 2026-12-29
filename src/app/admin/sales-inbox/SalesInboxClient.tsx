@@ -81,7 +81,7 @@ export default function SalesInboxClient() {
     if (!selId || !draft.trim()) { setMsg('Write or draft a follow-up message first.'); return; }
     if (!window.confirm('Send this WhatsApp follow-up to ' + (sel?.full_name || sel?.phone || 'this customer') + '?')) return;
     setSending(true); setMsg(''); setNotice('');
-    try { const r = await fetch('/api/admin/conversations/' + selId + '/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: draft }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not send follow-up'); setNotice('Follow-up sent through the WhatsApp reply path.'); setDraft(''); await pick(selId); await load(); setNotice('Follow-up sent through the WhatsApp reply path.'); } catch (e: any) { setMsg(String(e?.message || e)); } finally { setSending(false); }
+    try { const r = await fetch('/api/admin/conversations/' + selId + '/reply', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: draft }) }); const j = await r.json(); if (!r.ok) throw new Error(j.error || 'Could not send follow-up'); setNotice('Follow-up sent through the WhatsApp reply path.'); setDraft(''); await fetch('/api/admin/sales-inbox/followup-draft', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversation_id: selId }) }).catch(() => null); await pick(selId); await load(); setNotice('Follow-up sent through the WhatsApp reply path.'); } catch (e: any) { setMsg(String(e?.message || e)); } finally { setSending(false); }
   }
 
   return <>
